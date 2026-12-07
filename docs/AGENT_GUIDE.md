@@ -138,7 +138,7 @@ scripts/check-layout.sh            # catches style-supplied layout attrs
 ## Step 9 — verify on device
 
 ```bash
-adb install -r app/build/outputs/apk/core/debug/app-core-debug.apk
+adb install -r app/build/outputs/apk/small/debug/app-small-debug.apk
 adb logcat -c && adb logcat | grep -iE 'tinyasr|Dictation|signal|backtrace'
 ```
 
