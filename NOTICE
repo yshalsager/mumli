@@ -1,19 +1,44 @@
-# tinyasr bundles one thing that is not ours:
+# Third-party components
 
 1. The engine, built from https://github.com/dkaraush/tinyasr
-   (GPL-3.0-or-later). scripts/build-engine.sh fetches the pinned revision,
-   compiles it for Android arm64 and stages:
+   (GPL-3.0-or-later). scripts/build-engine.sh compiles the vendored sources
+   (including local validation patches) for Android arm64 and stages:
 
      - app/src/main/cpp/prebuilt/arm64-v8a/libtinyasr.a  (the static library)
-     - third_party/tinyasr/                              (source + header)
-     - app/src/full/assets/models/*                      (only for the "full" flavor)
+     - app/src/full/assets/models/*                    (only for the "full" flavor)
+
+   Source + header live in third_party/tinyasr/ and are never overwritten by
+   an ordinary build. The pinned checkout supplies the model assets.
 
    The repository also ships the model packs themselves, so the "full" flavor
    can bundle them. If you redistribute the app, the GPL applies to the
    combined work; see third_party/tinyasr/LICENSE.
 
-2. Model packs (en-fa.tzf, en-ru-uk.tzf, silero_vad.onnx) — from the same
-   repository. The "core" flavor ships none: import them yourself.
+2. Model packs (ar.tzf, en-ru-uk.tzf, silero_vad.onnx) — from the same
+   repository. The "small" flavor ships no ASR packs: import them yourself.
+   Both flavors include its small tinylid.bin language-detector model.
+
+3. The tinylid runtime, vendored from https://github.com/dkaraush/tinylid
+   revision 3aa39d3ffd3fd25c15be35de1fbc8c2646fef238 (GPL-3, LICENSE added
+   upstream 2026-12-07; the text is kept in third_party/tinylid/LICENSE).
+   One local patch: stricter header validation in src/lib.rs (rejects zero
+   layer/dimension/language counts). The upstream file is the plain GPL-3
+   text, so treat the combined app as GPL-3.0 and re-check upstream's wording
+   on "or later" before relying on it.
+
+4. Training data and VAD credit.
+   The model packs were trained primarily on YODAS v3 (ESPnet,
+   https://huggingface.co/datasets/espnet/yodas3), a corpus of
+   Creative Commons-licensed YouTube audio released under CC BY 3.0
+   (https://creativecommons.org/licenses/by/3.0/). See the dataset card for
+   per-source attribution. Voice activity detection uses Silero VAD
+   (https://github.com/snakers4/silero-vad, MIT License).
+
+5. Android libraries: Material Components for Android, AndroidX (Apache-2.0).
+
+Mumli itself, its UI and its Java/JNI glue: Copyright (C) 2026 Mumli
+contributors, GPL-3.0-or-later. The combined work is distributed under
+GPL-3.0; see LICENSE.
 
 The old approach — loading Telegram's monolithic libtmessages.49.so — was
 dropped: its JNI_OnLoad resolves methods on Telegram's own Java classes
