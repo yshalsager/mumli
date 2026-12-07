@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">مُملي</string>
+    <string name="app_tagline">تفريغ صوتي وإدخال صوتي بدون إنترنت</string>
+
+    <!-- sections -->
+    <string name="section_models">النماذج</string>
+    <string name="section_transcribe">التفريغ</string>
+    <string name="label_language">اللغة</string>
+    <string name="section_transcript">النص المفرَّغ</string>
+
+    <string name="processing_progress">تقدّم المعالجة</string>
+    <string name="record_audio">تسجيل الصوت</string>
+    <string name="stop_recording_description">إيقاف التسجيل</string>
+    <string name="start_live_description">بدء التفريغ المباشر</string>
+    <string name="stop_live_description">إيقاف المباشر</string>
+    <string name="voice_start_description">ابدأ الإملاء</string>
+    <string name="voice_stop_description">إيقاف الإملاء وإدراج النص</string>
+    <string name="voice_cancel_description">إلغاء الإملاء</string>
+    <string name="voice_keyboard_description">تبديل لوحة المفاتيح</string>
+
+    <!-- actions -->
+    <string name="audio_file">ملف صوتي</string>
+    <string name="record">تسجيل</string>
+    <string name="stop_recording">إيقاف</string>
+    <string name="live">مباشر</string>
+    <string name="stop_live">إيقاف المباشر</string>
+    <string name="import_models">استيراد النماذج</string>
+    <string name="save_text">حفظ النص</string>
+    <string name="copy_text">نسخ النص</string>
+    <string name="use_as_stt">استخدام كمُعرِّف صوتي للنظام</string>
+    <string name="remove_models">حذف النماذج</string>
+    <string name="remove_models_message">يحذف الحزم المثبتة وملف silero_vad.onnx من مجلد التطبيق.</string>
+    <string name="copy_log">نسخ السجل</string>
+    <string name="enable_models">تفعيل النماذج</string>
+    <string name="remove">حذف</string>
+
+    <!-- empty / progress -->
+    <string name="loading_pack">جارٍ تحميل %1$s…</string>
+    <string name="importing">جارٍ استيراد %1$d ملف…</string>
+    <string name="empty_state">سيظهر النص المفرَّغ هنا.</string>
+    <string name="copying_audio">جارٍ نسخ الصوت…</string>
+    <string name="transcribing">جارٍ التفريغ…</string>
+    <string name="decoding_audio">جارٍ فك ترميز الصوت…</string>
+    <string name="preparing_recognition">جارٍ البحث عن الكلام…</string>
+    <string name="waiting_for_models">بانتظار النماذج…</string>
+    <string name="file_progress">%1$d%%</string>
+    <string name="recording">جارٍ التسجيل…</string>
+    <string name="recording_empty">التسجيل فارغ</string>
+    <string name="live_starting">جارٍ بدء المباشر…</string>
+    <string name="live_running">مباشر — %1$s</string>
+    <string name="live_detecting">جارٍ التعرّف</string>
+    <string name="live_silent">مباشر — لم يُسمع شيء بعد</string>
+    <string name="meta_live">جلسة مباشرة</string>
+    <string name="meta_file">%1$s · فك الترميز %2$d م‌ث · التفريغ %3$d م‌ث</string>
+    <string name="meta_local">عولج على هذا الجهاز · لم يُرفع أي شيء</string>
+
+    <!-- status -->
+    <string name="preparing">جارٍ التحضير…</string>
+    <string name="status_done">تم</string>
+    <string name="status_nothing">لم يُتعرَّف على شيء — تحقق من اللغة وأن الصوت يحتوي على كلام</string>
+    <string name="status_no_packs">لا توجد حزم مثبتة — اضغط «استيراد النماذج»</string>
+    <string name="status_no_models">لا نماذج — استورد حزمة ‎.tzf‎ وملف silero_vad.onnx</string>
+    <string name="status_no_vad">ملف silero_vad.onnx مفقود — المحرك يحتاجه</string>
+    <string name="safe_mode_status">توقّف التعرّف مرتين، لذا أُوقفت النماذج مؤقتًا. تحقق من النماذج أو اضغط «تفعيل النماذج».</string>
+    <string name="crashed_before">انتهى التشغيل السابق أثناء %1$s.</string>
+    <string name="models_enabled">فُعّلت النماذج — تُحمَّل الحزمة عند أول استخدام</string>
+    <string name="models_removed">حُذفت النماذج</string>
+    <string name="error_prefix">خطأ: %1$s</string>
+    <string name="mic_denied">رُفض إذن الميكروفون</string>
+    <string name="err_no_pack">لا توجد حزمة نموذج مثبتة</string>
+    <string name="err_safe_mode">أُوقفت النماذج بعد انقطاعات متكررة — تحقق منها أو اضغط «تفعيل النماذج»</string>
+    <string name="err_session">تعذّر على المحرك بدء المُعرِّف</string>
+
+    <!-- results -->
+    <string name="copied">نُسخ إلى الحافظة</string>
+    <string name="log_copied">نُسخ السجل إلى الحافظة</string>
+    <string name="saved">تم الحفظ</string>
+    <string name="imported">استُورد %1$d ملف</string>
+    <string name="nothing_to_save">لا يوجد ما يُحفظ</string>
+    <string name="nothing_to_share">لا يوجد ما يُشارك</string>
+    <string name="share_transcript">مشاركة النص</string>
+
+    <!-- explainer -->
+    <string name="how_it_works">كيف يعمل</string>
+    <string name="about_text">
+        <b>ملف صوتي</b> — اختر أي ملف يستطيع الهاتف فك ترميزه (m4a وmp3 وogg وwav وflac…).\n
+        <b>تسجيل</b> — سجّل ملاحظة ثم فرّغها بسياقها الكامل.\n
+        <b>مباشر</b> — ترجمة نصية أثناء الكلام؛ تبقى الكلمات النهائية ويُستبدل الباقي حتى يستقر.\n
+        <b>مشاركة الصوت</b> — أرسل ملفًا صوتيًا إلى مُملي من أي تطبيق.\n
+        <b>مُعرِّف الصوت للنظام</b> — اختر مُملي من الإعدادات ← النظام ← اللغات ← الكلام، فتستخدمه كل التطبيقات التي تدعم الإملاء بدون إنترنت.\n\n
+        لا يغادر الصوت ولا النص هذا الجهاز أبدًا. النماذج محفوظة في مجلد التطبيق الخاص وتبقى بعد التحديثات.\n\n
+        برنامج حر (GPL-3.0 أو أحدث). المحرك والنماذج: tinyasr من dkaraush، دُرّبت أساسًا على YODAS v3 (CC BY 3.0). كشف الكلام: Silero VAD (MIT).
+    </string>
+    <string name="stt_hint">اختر مُملي من القائمة. التثبيت وحده لا يكفي — يجب اختياره.</string>
+    <string name="stt_manual">افتح الإعدادات ← النظام ← اللغات ← الكلام ثم اختر مُملي</string>
+    <string name="saved_recordings">التسجيلات المحفوظة</string>
+    <string name="no_saved_recordings">لا توجد تسجيلات بانتظار التفريغ</string>
+    <string name="retry_transcription">إعادة التفريغ</string>
+    <string name="share_audio">مشاركة الصوت</string>
+    <string name="delete_recording">حذف هذا التسجيل المحفوظ؟</string>
+    <string name="work_cancelled">أُلغيت المعالجة عند مغادرة التطبيق للشاشة. التسجيلات المحفوظة باقية.</string>
+    <string name="capture_interrupted">توقّف الالتقاط لأن الشاشة تغيّرت. الصوت المسجَّل محفوظ في «التسجيلات المحفوظة»، والمباشر يحفظ نصه المكتمل.</string>
+    <string name="voice_help">فعّله مرة واحدة من الإعدادات، ثم اختر «مُملي للإدخال الصوتي» من مبدّل لوحات المفاتيح أثناء الكتابة. لا يستمع إلا بعد أن تضغط «ابدأ».</string>
+    <string name="preparing_export">جارٍ تجهيز نسخة محفوظة…</string>
+    <string name="export_failed">فشل التصدير. افتح «عمليات التصدير المعلّقة» لإعادة حفظ النسخة.</string>
+    <string name="export_snapshot_missing">لقطة التصدير غير متاحة. اضغط «حفظ» مرة أخرى.</string>
+    <string name="result_unsaved">النص في الذاكرة فقط: فشل الحفظ. انسخه أو صدّره قبل إغلاق التطبيق أو بدء مهمة أخرى.</string>
+    <string name="capture_stopping">جارٍ الإيقاف والحفظ…</string>
+    <string name="recording_retained">حُفظ الصوت بشكل خاص. افتح «التسجيلات المحفوظة» للتفريغ أو التصدير.</string>
+    <string name="invalid_audio_share">لم يرسل هذا التطبيق ملفًا صوتيًا صالحًا.</string>
+    <string name="voice_ime_name">مُملي للإدخال الصوتي</string>
+    <string name="voice_enable">تفعيل لوحة المفاتيح الصوتية / الميكروفون</string>
+    <string name="voice_setup">الإعداد / النماذج</string>
+    <string name="voice_options">خيارات لوحة المفاتيح</string>
+    <string name="voice_space">مسافة</string>
+    <string name="voice_enter">سطر جديد</string>
+    <string name="voice_enter_description">سطر جديد</string>
+    <string name="voice_backspace">حذف للخلف</string>
+    <string name="voice_edit_failed">تعذّر تعديل هذا الحقل. جرّب لوحة مفاتيح الكتابة.</string>
+    <string name="voice_pending_text">انسخ هذا النص الذي لم يُدرج، أو اضغط إلغاء لتجاهله، قبل المتابعة.</string>
+    <string name="voice_copy_failed">تعذّر النسخ. النص ما زال هنا؛ حاول نسخه مجددًا.</string>
+    <string name="voice_switch_finishing">جارٍ إنهاء الإملاء قبل تبديل لوحة المفاتيح… اضغط إلغاء للتجاهل.</string>
+    <string name="voice_keyboard">لوحة المفاتيح</string>
+    <string name="voice_start">ابدأ</string>
+    <string name="voice_stop">إيقاف</string>
+    <string name="voice_idle">إملاء بدون إنترنت. اضغط «ابدأ» للاستماع.</string>
+    <string name="voice_preparing">جارٍ تجهيز التعرّف بدون إنترنت…</string>
+    <string name="voice_listening">أستمع. اضغط «إيقاف» للإدراج، أو «إلغاء» للتجاهل.</string>
+    <string name="voice_finishing">جارٍ الإنهاء… اضغط «إلغاء» للتجاهل.</string>
+    <string name="voice_inserted">أُدرج النص. اضغط «ابدأ» لجملة أخرى.</string>
+    <string name="voice_insert_failed">رفض المحرّر النص. استخدم «نسخ النص» قبل المغادرة.</string>
+    <string name="voice_cancelled">أُلغي. لم يُدرج أي نص.</string>
+    <string name="voice_editor_changed">تغيّر المحرّر. اضغط «ابدأ» مجددًا.</string>
+    <string name="voice_sensitive">الإملاء معطّل في حقول كلمات المرور أو الحقول غير المدعومة.</string>
+    <string name="voice_permission">افتح الإعداد وامنح مُملي إذن الميكروفون.</string>
+    <string name="voice_models">استورد حزمة التعرّف المحددة وSilero VAD من الإعداد.</string>
+    <string name="voice_no_speech">لم يُتعرَّف على كلام. اضغط «ابدأ» للمحاولة مجددًا.</string>
+    <string name="voice_error">فشل التعرّف (%1$d). تحقق من الإعداد أو حاول مجددًا.</string>
+    <string-array name="voice_languages">
+        <item>English</item><item>العربية</item><item>تلقائي</item>
+    </string-array>
+    <string name="export_picker_pending">أنهِ نافذة الحفظ الحالية أو ألغِها أولًا.</string>
+    <string name="pending_exports">عمليات تصدير النص المعلّقة</string>
+    <string name="no_pending_exports">لا توجد عمليات تصدير نص غير مكتملة.</string>
+    <string name="retry_export">إعادة الحفظ</string>
+    <string name="delete_export">حذف عملية تصدير النص غير المكتملة هذه؟ آخر نص مفرَّغ والتسجيلات لا تتغير.</string>
+    <string name="dismiss">إخفاء</string>
+    <string name="models_empty_hint">استورد حزمة نموذج لبدء التفريغ.</string>
+    <string name="close">إغلاق</string>
+    <string name="auto_detect">تلقائي (كشف اللغة)</string>
+</resources>
