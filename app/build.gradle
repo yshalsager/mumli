@@ -2,34 +2,65 @@ plugins {
     id 'com.android.application'
 }
 
+tasks.named('preBuild').configure {
+    doFirst {
+        def detector = file('src/main/assets/models/tinylid.bin')
+        if (!detector.isFile() || detector.length() == 0) {
+            throw new GradleException('Missing bundled detector: run scripts/build-engine.sh first')
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.activity:activity:1.12.4'
+    implementation 'androidx.core:core:1.17.0'
+    implementation 'com.google.android.material:material:1.14.0'
+}
+
+tasks.register('hostTestClasspath') {
+    dependsOn 'compileSmallDebugJavaWithJavac'
+    doLast {
+        file("$buildDir/host-test-classpath.txt").text = tasks.named('compileSmallDebugJavaWithJavac').get().classpath.asPath
+    }
+}
+
 android {
     namespace 'dev.tinyasr.app'
-    compileSdk 34
+    compileSdk 36
     ndkVersion '27.0.12077973'
 
     defaultConfig {
-        applicationId "dev.tinyasr.app"
+        applicationId "com.yshalsager.mumli"
         minSdk 23
-        targetSdk 34
-        versionCode 4
-        versionName "2.1"
+        targetSdk 36
+        resourceConfigurations += ['en', 'ar']
+        versionCode 1
+        versionName "1.0"
+        testInstrumentationRunner 'dev.tinyasr.app.SmokeInstrumentation'
 
-        ndk { abiFilters 'arm64-v8a' }
+        ndk { abiFilters project.hasProperty('testX86') ? 'x86_64' : 'arm64-v8a' }
     }
+
+    // Owned emulator checks exercise the optimized APK, not only the debug build.
+    testBuildType project.hasProperty('testX86') ? 'release' : 'debug'
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // Local builds use the development certificate; publication stays license-gated.
+            signingConfig signingConfigs.debug
         }
     }
 
-    // "core" ships no models (import them from storage); "full" bundles the packs.
+    // "small" omits ASR/VAD packs (import them from storage); "full" bundles them.
     flavorDimensions 'bundle'
     productFlavors {
-        core {
+        small {
             dimension 'bundle'
-            applicationIdSuffix '.core'
-            versionNameSuffix '-core'
+            applicationIdSuffix '.small'
+            versionNameSuffix '-small'
         }
         full {
             dimension 'bundle'
@@ -48,9 +79,11 @@ android {
         }
     }
 
-    // Keep the model packs uncompressed: one less decompression pass on first run.
+    // .tzf packs are compressed in the APK (they are copied out on first run anyway, ~22% smaller APK).
+    // tinylid.bin is read straight from the APK and the tiny VAD is not worth compressing: keep both stored.
     androidResources {
-        noCompress 'tzf', 'bin', 'onnx'
+        generateLocaleConfig true
+        noCompress 'bin', 'onnx'
     }
 
     packaging {
