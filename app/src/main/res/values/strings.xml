@@ -1,12 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">tinyasr</string>
-    <string name="app_tagline">Offline speech recognition, on device</string>
+    <string name="app_name">Mumli</string>
+    <string name="app_tagline">Offline transcription and voice input</string>
 
     <!-- sections -->
     <string name="section_models">Models</string>
     <string name="section_transcribe">Transcribe</string>
     <string name="label_language">Language</string>
+    <string name="section_transcript">Transcript</string>
+
+    <!-- Spoken action names preserve the visible label and clarify its effect. -->
+    <string name="processing_progress">Processing progress</string>
+    <string name="record_audio">Record audio</string>
+    <string name="stop_recording_description">Stop recording</string>
+    <string name="start_live_description">Start live transcription</string>
+    <string name="stop_live_description">Stop live transcription</string>
+    <string name="voice_start_description">Start dictation</string>
+    <string name="voice_stop_description">Stop dictation and insert text</string>
+    <string name="voice_cancel_description">Cancel dictation</string>
+    <string name="voice_keyboard_description">Switch keyboard</string>
 
     <!-- actions -->
     <string name="audio_file">Audio file</string>
@@ -16,9 +28,8 @@
     <string name="stop_live">Stop live</string>
     <string name="import_models">Import models</string>
     <string name="save_text">Save text</string>
-    <string name="share">Share</string>
     <string name="copy_text">Copy text</string>
-    <string name="use_as_stt">Use as phone speech engine</string>
+    <string name="use_as_stt">Use as system speech recognizer</string>
     <string name="remove_models">Remove models</string>
     <string name="remove_models_message">Deletes the installed packs and silero_vad.onnx from the app folder.</string>
     <string name="copy_log">Copy log</string>
@@ -31,6 +42,10 @@
     <string name="empty_state">Your transcript will appear here.</string>
     <string name="copying_audio">Copying audio…</string>
     <string name="transcribing">Transcribing…</string>
+    <string name="decoding_audio">Decoding audio…</string>
+    <string name="preparing_recognition">Finding speech…</string>
+    <string name="waiting_for_models">Waiting for models…</string>
+    <string name="file_progress">%1$d%%</string>
     <string name="recording">Recording…</string>
     <string name="recording_empty">the recording was empty</string>
     <string name="live_starting">Starting live…</string>
@@ -48,14 +63,14 @@
     <string name="status_no_packs">No packs installed — tap Import models</string>
     <string name="status_no_models">No models — import a .tzf pack and silero_vad.onnx</string>
     <string name="status_no_vad">silero_vad.onnx is missing — the engine needs it</string>
-    <string name="safe_mode_status">The engine crashed twice, so models are disabled. Remove them, or tap Enable models.</string>
+    <string name="safe_mode_status">Recognition was interrupted twice, so models are paused. Check the models, or tap Enable models.</string>
     <string name="crashed_before">The previous run ended during %1$s.</string>
     <string name="models_enabled">Models enabled — the pack loads on first use</string>
     <string name="models_removed">Models removed</string>
     <string name="error_prefix">Error: %1$s</string>
     <string name="mic_denied">Microphone permission denied</string>
     <string name="err_no_pack">No model pack installed</string>
-    <string name="err_safe_mode">Models are disabled after a crash — remove them or tap Enable models</string>
+    <string name="err_safe_mode">Models are paused after repeated interruptions — check them or tap Enable models</string>
     <string name="err_session">The engine could not start the recognizer</string>
 
     <!-- results -->
@@ -73,10 +88,66 @@
         <b>Audio file</b> — pick any file the phone can decode (m4a, mp3, ogg, wav, flac…).\n
         <b>Record</b> — capture a note, then transcribe it in full context.\n
         <b>Live</b> — captions as you speak; final words stay, the rest is replaced as it settles.\n
-        <b>Share audio</b> — send an audio file to tinyasr from any app.\n
-        <b>Phone speech engine</b> — select tinyasr in Settings → System → Languages → Speech, and every app that dictates uses it offline.\n\n
-        Audio and text never leave this device. Models live in the app\'s private folder and survive updates.
+        <b>Share audio</b> — send an audio file to Mumli from any app.\n
+        <b>Phone speech engine</b> — select Mumli in Settings → System → Languages → Speech, and every app that dictates uses it offline.\n\n
+        Audio and text never leave this device. Models live in the app\'s private folder and survive updates.\n\n
+        Free software (GPL-3.0-or-later). Engine and models: tinyasr by dkaraush, trained mainly on YODAS v3 (CC BY 3.0). Voice detection: Silero VAD (MIT).
     </string>
-    <string name="stt_hint">Choose tinyasr in the list. Being installed is not enough — it has to be selected.</string>
-    <string name="stt_manual">Open Settings → System → Languages → Speech and choose tinyasr</string>
+    <string name="stt_hint">Choose Mumli in the list. Being installed is not enough — it has to be selected.</string>
+    <string name="stt_manual">Open Settings → System → Languages → Speech and choose Mumli</string>
+    <string name="saved_recordings">Saved recordings</string>
+    <string name="no_saved_recordings">No recordings awaiting transcription</string>
+    <string name="retry_transcription">Retry transcription</string>
+    <string name="share_audio">Share audio</string>
+    <string name="delete_recording">Delete this saved recording?</string>
+    <string name="work_cancelled">Processing cancelled when the app left the screen. Saved recordings are kept.</string>
+    <string name="capture_interrupted">Capture stopped as the screen changed. Recorded audio is kept in Saved recordings; Live saves its finished text.</string>
+    <string name="voice_help">Enable once in Settings, then choose Mumli Voice Input from the keyboard switcher while editing. It listens only after you tap Start.</string>
+    <string name="preparing_export">Preparing a saved copy…</string>
+    <string name="export_failed">Export failed. Open Pending text exports to retry the saved copy.</string>
+    <string name="export_snapshot_missing">The export snapshot is unavailable. Tap Save again.</string>
+    <string name="result_unsaved">Text is only in memory: saving failed. Copy or export it before closing the app or starting another task.</string>
+    <string name="capture_stopping">Stopping and saving…</string>
+    <string name="recording_retained">Audio saved privately. Open Saved recordings to transcribe or export.</string>
+    <string name="invalid_audio_share">This app did not send a valid audio file.</string>
+    <string name="voice_ime_name">Mumli Voice Input</string>
+    <string name="voice_enable">Enable voice keyboard / microphone</string>
+    <string name="voice_setup">Setup / models</string>
+    <string name="voice_options">Keyboard options</string>
+    <string name="voice_space">Space</string>
+    <string name="voice_enter">Enter</string>
+    <string name="voice_enter_description">Enter: new line</string>
+    <string name="voice_backspace">Backspace</string>
+    <string name="voice_edit_failed">This field could not accept the edit. Try the typing keyboard.</string>
+    <string name="voice_pending_text">Copy this uninserted text, or Cancel to discard it, before continuing.</string>
+    <string name="voice_copy_failed">Could not copy. The text is still here; try Copy again.</string>
+    <string name="voice_switch_finishing">Finishing dictation before switching keyboards… Cancel to discard.</string>
+    <string name="voice_keyboard">Keyboard</string>
+    <string name="voice_start">Start</string>
+    <string name="voice_stop">Stop</string>
+    <string name="voice_idle">Offline dictation. Tap Start to listen.</string>
+    <string name="voice_preparing">Preparing offline recognition…</string>
+    <string name="voice_listening">Listening. Tap Stop to insert, or Cancel to discard.</string>
+    <string name="voice_finishing">Finishing… Cancel to discard.</string>
+    <string name="voice_inserted">Text inserted. Tap Start for another utterance.</string>
+    <string name="voice_insert_failed">The editor rejected the text. Use Copy below before leaving.</string>
+    <string name="voice_cancelled">Cancelled. No text inserted.</string>
+    <string name="voice_editor_changed">Editor changed. Tap Start again.</string>
+    <string name="voice_sensitive">Dictation is disabled in password or unsupported fields.</string>
+    <string name="voice_permission">Open Setup and grant Mumli microphone permission.</string>
+    <string name="voice_models">Import the selected ASR pack and Silero VAD in Setup.</string>
+    <string name="voice_no_speech">No speech recognized. Tap Start to retry.</string>
+    <string name="voice_error">Recognition failed (%1$d). Check Setup or try again.</string>
+    <string-array name="voice_languages">
+        <item>English</item><item>العربية</item><item>Auto</item>
+    </string-array>
+    <string name="export_picker_pending">Finish or cancel the current Save dialog first.</string>
+    <string name="pending_exports">Pending text exports</string>
+    <string name="no_pending_exports">No unfinished text exports.</string>
+    <string name="retry_export">Retry saving</string>
+    <string name="delete_export">Delete this unfinished text export? The last transcript and recordings are unchanged.</string>
+    <string name="dismiss">Dismiss</string>
+    <string name="models_empty_hint">Import a model pack to start transcribing.</string>
+    <string name="close">Close</string>
+    <string name="auto_detect">auto (detect)</string>
 </resources>

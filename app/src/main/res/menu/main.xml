@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item android:id="@+id/menuRecordings" android:title="@string/saved_recordings" app:showAsAction="never" />
+    <item android:id="@+id/menuExports" android:title="@string/pending_exports" app:showAsAction="never" />
+    <item android:id="@+id/menuVoice" android:title="@string/voice_enable" app:showAsAction="never" />
+    <item android:id="@+id/menuStt" android:title="@string/use_as_stt" app:showAsAction="never" />
+    <item android:id="@+id/menuLog" android:title="@string/copy_log" app:showAsAction="never" />
+    <item android:id="@+id/menuRemove" android:title="@string/remove_models" app:showAsAction="never" />
+    <item android:id="@+id/menuAbout" android:title="@string/how_it_works" app:showAsAction="never" />
+</menu>
