@@ -18,7 +18,7 @@ Sizes, hashes, architecture, and exactly what each file is.
 | Chunk | 320 ms (16 encoder frames x 20 ms); streaming text is always greedy |
 | Full-context | beam search, default width 4; used by the silence-aware re-decode and by whole-file mode |
 | Threading | the bigger steps split over N threads, **bit-identical for any N** |
-| Pinned revision | `e034289132667fa8e87dd8d474a4dc59d447b2dc` |
+| Pinned revision | `bfa610543c0dbd6aade7ef7a186986462ea380e7` |
 | C ABI | `include/tinyasr.h`, enabled with `--features c-api` |
 | Android artifacts | `aarch64-linux-android` static lib → `app/src/main/cpp/prebuilt/arm64-v8a/libtinyasr.a` (27 MB) |
 
@@ -51,7 +51,7 @@ characters).
 
 All packs are Telegram documents, distributed gzip-compressed and unpacked by
 the client. Byte sizes below are **uncompressed**. `tinyasr` reads both the
-older **TZF2** and the newer **TZF3** generations, so every pack below works.
+**TZF1–TZF7** generations, so every pack below works.
 
 The current catalogue (`messages.getTranscriptionModels`, version 1) lists
 **7 documents** — 5 language packs plus the VAD and the language-ID model:
@@ -69,12 +69,20 @@ The current catalogue (`messages.getTranscriptionModels`, version 1) lists
 Every pack was verified by loading it into the engine built from this repo's
 pinned revision; all five report `chunk_ms=320` and the expected language lists.
 
-Upstream `dkaraush/tinyasr` also publishes newer **TZF3** generations of some of
-these (`ar`, `fr-de`, `id-ms`, `zh`, and refreshed `en-fa` / `en-ru-uk`). Both
-generations load; the packs above are the ones Telegram currently serves.
+Upstream `dkaraush/tinyasr` also publishes newer packs (`ar`, `fr-de`, `id-ms`,
+`zh`, and refreshed `en-fa` / `en-ru-uk`), including **TZF7** Arabic. The pinned
+engine supports these and Silero VAD v5/v6; `docs/download_models.py` only
+queries Telegram and does not fetch models from GitHub.
 
-Each language pack contains **English** as its first language (the shared
-token block), which is why auto-detect so readily lands on `en`.
+Each older Telegram pack in the table contains **English** as its first
+language. Newer upstream packs can be monolingual or omit English entirely:
+the current Arabic TZF7 pack has Arabic plus dialects, not an English decoder.
+
+Local builds bundle upstream's newer `tinylid.bin` (4,438,743 bytes, 60 classes
+including `ar`, `en`, and `other`), distinct from the older Telegram detector in
+the table. The keyboard service uses it only for requested multilingual
+switching; it does not combine separate ASR packs into a code-switching model.
+See [keyboard dictation](KEYBOARD_DICTATION.md).
 
 ### Container: TZF
 
@@ -105,11 +113,12 @@ Language codes and writing rules come from `lang.K`, `lang.K.full_stop`,
 fixed table (`en ru uk es it pt uz fa km`) and carry no text settings; they still
 load.
 
-### Why "en" is always first
+### Why "en" is first in older packs
 
-Every pack's first token block is the **shared English block**, so a mixed-audio
-input has a path to English text. That is why two-language auto-detection so
-readily lands on `en`, and why the app pins a language by default.
+The older multilingual Telegram packs begin with a **shared English block**, so
+an input has a path to English text. That is why their within-pack competition
+can readily land on `en`, and why the app pins a language by default. This does
+not apply to upstream packs such as Arabic TZF7, which has no English decoder.
 
 ### Memory
 

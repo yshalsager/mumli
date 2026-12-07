@@ -42,6 +42,7 @@ import asyncio
 import gzip
 import os
 import sys
+import tempfile
 from contextlib import suppress
 from io import BytesIO
 from pathlib import Path
@@ -283,11 +284,20 @@ def unpack(src: Path, dest: Path, expect_tzf: bool = True) -> bytes:
     data = src.read_bytes()
     if data[:2] == b"\x1f\x8b":
         data = gzip.decompress(data)
-    dest.write_bytes(data)
+    if expect_tzf and (data[:4] not in [f"TZF{v}".encode("ascii") for v in range(1, 8)]):
+        raise ValueError(f"unsupported TZF magic in {src.name}: {data[:4]!r}")
+    staged = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=dest.parent, prefix=dest.name + ".", suffix=".part", delete=False) as out:
+            staged = Path(out.name)
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
+        staged.replace(dest)
+    finally:
+        if staged is not None:
+            staged.unlink(missing_ok=True)
     src.unlink(missing_ok=True)
-    if expect_tzf and data[:4] not in (b"TZF1", b"TZF2", b"TZF3"):
-        print(f"warning: {dest.name} does not start with a TZF magic "
-              f"(got {data[:4]!r}); the engine would reject it", file=sys.stderr)
     return data
 
 

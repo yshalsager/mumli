@@ -1,37 +1,18 @@
-# Release asset notes
+# Mumli release assets
 
-The scripts under `release/` build and attach a release. Nothing here is needed
-to build the app.
+Mumli has not shipped to production. Versioning starts at **1.0 / code 1**. Earlier TinyASR experiments are not an upgrade or migration contract.
 
-```
-release/make-release.sh    # builds both APKs, signs them, uploads assets
-release/checksums.txt      # SHA-256 of every published file (generated)
-```
+`release/make-release.sh <version>` builds optimized ARM64 APKs, signs them, and would upload the assets below. **Publication is blocked until tinylid runtime redistribution rights are clarified**; this script is not needed for local builds.
 
-## What a release contains
-
-| Asset | Notes |
+| Asset | Contents |
 |---|---|
-| `tinyasr-core-debug.apk` | engine only; import packs yourself |
-| `tinyasr-full-debug.apk` | engine + `en-fa`, `en-ru-uk`, `silero_vad.onnx` |
-| `en.tzf` (`en-ru-uk`) | en, ru, uk |
-| `es.tzf` (`en-es-it-pt`) | en, es, it, pt |
-| `fa.tzf` (`en-fa`) | en, fa |
-| `uz.tzf` (`en-ru-uz`) | en, ru, uz |
-| `km.tzf` (`en-km`) | en, km |
-| `silero_vad.onnx` | required by the engine |
-| `tinylid.bin` | optional, Telegram's language ID |
-| `checksums.txt` | SHA-256 of the files above |
+| `mumli-small.apk` | engine and trusted detector; import ASR and VAD yourself |
+| `mumli-full.apk` | engine, detector, Arabic, en/ru/uk and VAD |
+| `ar.tzf` | Arabic pack |
+| `en-ru-uk.tzf` | English, Russian and Ukrainian pack |
+| `silero_vad.onnx` | required voice activity detector |
+| `checksums.txt` | SHA-256 of release assets |
 
-Every language pack carries English as its first language, so a `core` install
-needs only one `*.tzf` plus `silero_vad.onnx` to be useful. Pack sizes and
-hashes are documented in [`docs/MODELS.md`](../docs/MODELS.md).
+Application IDs are `com.yshalsager.mumli.small` and `com.yshalsager.mumli`. No data reset, installation or migration is performed by the build. Android may reject versionCode 1 over a higher-code experimental Mumli installation; handle that explicitly rather than silently deleting app data.
 
-## A note on the packs
-
-The packs are Telegram documents ("transcription models"), served over MTProto.
-They are attached here so the app is usable without a Telegram account. If you
-run the release yourself, decide whether that is acceptable for your audience;
-the alternative is to ship only
-[`docs/download_models.py`](../docs/download_models.py) and have users fetch
-them with their own account.
+ASR packs are independent of app versions and are not all English-first. The language list is read from model metadata. See [`docs/MODELS.md`](../docs/MODELS.md) and [`NOTICE`](../NOTICE) for model details and licensing obligations.
