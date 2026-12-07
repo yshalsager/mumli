@@ -21,3 +21,6 @@ app/src/main/cpp/prebuilt/x86_64/
 *.session-journal
 .env
 __pycache__/
+
+# Local secrets (Telegram API credentials for docs/download_models.py).
+mise.local.toml
