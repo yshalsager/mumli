@@ -10,6 +10,10 @@
  */
 #define _GNU_SOURCE
 #include <android/log.h>
+#ifdef __ANDROID__
+#include <android/asset_manager.h>
+#include <android/asset_manager_jni.h>
+#endif
 #include <jni.h>
 #include <sched.h>
 #include <stdint.h>
@@ -18,11 +22,12 @@
 #include <string.h>
 
 #include "tinyasr.h"
+#include "tinylid.h"
 
 /* Pins the calling thread to the big cores; returns their count (0: unknown). */
 static int pin_to_big_cores(void) {
 #ifdef __linux__
-    static int cap[CPU_SETSIZE];
+    int cap[CPU_SETSIZE];
     int n = 0, max = 0, big = 0;
     for (; n < CPU_SETSIZE; n++) {
         char path[64];
@@ -55,7 +60,7 @@ static uint8_t *read_file(const char *path, size_t *len) {
     if (f == NULL) return NULL;
     if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
     long n = ftell(f);
-    if (n <= 0) { fclose(f); return NULL; }
+    if (n <= 0 || n > 256L * 1024 * 1024) { fclose(f); return NULL; }
     if (fseek(f, 0, SEEK_SET) != 0) { fclose(f); return NULL; }
     uint8_t *b = (uint8_t *)malloc((size_t)n);
     if (b == NULL) { fclose(f); return NULL; }
@@ -75,10 +80,18 @@ static char *dup_utf(JNIEnv *env, jstring s) {
     return d;
 }
 
-JNIEXPORT jint JNICALL
-Java_dev_tinyasr_app_TinyAsr_nativeVersion(JNIEnv *env, jclass clazz) {
-    (void)env; (void)clazz;
-    return (jint)tinyasr_version();
+extern int32_t tinyasr_validate(const uint8_t *data, size_t len, int32_t vad);
+
+JNIEXPORT jboolean JNICALL
+Java_dev_tinyasr_app_TinyAsr_nativeValidateModel(JNIEnv *env, jclass clazz, jstring path, jboolean vad) {
+    (void)clazz;
+    char *name = dup_utf(env, path);
+    size_t len = 0;
+    uint8_t *data = read_file(name, &len);
+    free(name);
+    int valid = data != NULL && tinyasr_validate(data, len, vad != JNI_FALSE);
+    free(data);
+    return valid ? JNI_TRUE : JNI_FALSE;
 }
 
 /* Loads a .tzf pack and silero_vad.onnx; 0 on failure. */
@@ -95,8 +108,8 @@ Java_dev_tinyasr_app_TinyAsr_nativeLoadPaths(JNIEnv *env, jclass clazz,
     free(mp);
     free(vp);
     tinyasr_models *m = NULL;
+    char err[256] = "cannot read model or VAD file";
     if (mb != NULL && vb != NULL) {
-        char err[256] = {0};
         m = tinyasr_load(mb, mn, vb, vn, err, sizeof err);
         if (m == NULL) {
             /* The caller shows this in its log. */
@@ -107,6 +120,10 @@ Java_dev_tinyasr_app_TinyAsr_nativeLoadPaths(JNIEnv *env, jclass clazz,
     }
     free(mb);
     free(vb);
+    if (m == NULL && !(*env)->ExceptionCheck(env)) {
+        jclass exception = (*env)->FindClass(env, "java/lang/IllegalStateException");
+        if (exception != NULL) (*env)->ThrowNew(env, exception, err);
+    }
     if (m != NULL) {
         int big = pin_to_big_cores();
         int t = threads;
@@ -121,12 +138,6 @@ JNIEXPORT void JNICALL
 Java_dev_tinyasr_app_TinyAsr_nativeFree(JNIEnv *env, jclass clazz, jlong m) {
     (void)env; (void)clazz;
     tinyasr_free((tinyasr_models *)(intptr_t)m);
-}
-
-JNIEXPORT jint JNICALL
-Java_dev_tinyasr_app_TinyAsr_nativeChunkMs(JNIEnv *env, jclass clazz, jlong m) {
-    (void)env; (void)clazz;
-    return (jint)tinyasr_chunk_ms((const tinyasr_models *)(intptr_t)m);
 }
 
 JNIEXPORT jint JNICALL
@@ -148,10 +159,85 @@ Java_dev_tinyasr_app_TinyAsr_nativePinFast(JNIEnv *env, jclass clazz) {
     return pin_to_big_cores();
 }
 
+/* ---- spoken language ID ------------------------------------------------- */
+
+#ifdef __ANDROID__
+JNIEXPORT jlong JNICALL
+Java_dev_tinyasr_app_TinyAsr_nativeLidLoadAsset(JNIEnv *env, jclass clazz, jobject assets) {
+    (void)clazz;
+    if (assets == NULL) return 0;
+    AAssetManager *manager = AAssetManager_fromJava(env, assets);
+    if (manager == NULL) return 0;
+    AAsset *asset = AAssetManager_open(manager, "models/tinylid.bin", AASSET_MODE_BUFFER);
+    if (asset == NULL) return 0;
+    const uint8_t *bytes = AAsset_getBuffer(asset);
+    off_t n = AAsset_getLength(asset);
+    TinylidModel *model = bytes == NULL || n <= 0 ? NULL : tinylid_load(bytes, (size_t)n);
+    AAsset_close(asset);
+    return (jlong)(intptr_t)model;
+}
+#endif
+
+JNIEXPORT jlong JNICALL
+Java_dev_tinyasr_app_TinyAsr_nativeLidLoad(JNIEnv *env, jclass clazz, jstring path) {
+    (void)clazz;
+    char *p = dup_utf(env, path);
+    size_t n = 0;
+    uint8_t *bytes = read_file(p, &n);
+    free(p);
+    TinylidModel *m = bytes == NULL ? NULL : tinylid_load(bytes, n);
+    free(bytes);
+    return (jlong)(intptr_t)m;
+}
+
 JNIEXPORT void JNICALL
-Java_dev_tinyasr_app_TinyAsr_nativeSetThreads(JNIEnv *env, jclass clazz, jlong m, jint n) {
+Java_dev_tinyasr_app_TinyAsr_nativeLidFree(JNIEnv *env, jclass clazz, jlong model) {
     (void)env; (void)clazz;
-    tinyasr_set_threads((tinyasr_models *)(intptr_t)m, (uint32_t)(n < 1 ? 1 : n));
+    tinylid_free((TinylidModel *)(intptr_t)model);
+}
+
+JNIEXPORT jobjectArray JNICALL
+Java_dev_tinyasr_app_TinyAsr_nativeLidLanguages(JNIEnv *env, jclass clazz, jlong model) {
+    (void)clazz;
+    const TinylidModel *m = (const TinylidModel *)(intptr_t)model;
+    uint32_t n = tinylid_num_languages(m);
+    jclass string_class = (*env)->FindClass(env, "java/lang/String");
+    if (string_class == NULL) return NULL;
+    jobjectArray out = (*env)->NewObjectArray(env, (jsize)n, string_class, NULL);
+    if (out == NULL) return NULL;
+    for (uint32_t i = 0; i < n; i++) {
+        jstring s = (*env)->NewStringUTF(env, tinylid_language(m, i));
+        if (s == NULL) return NULL;
+        (*env)->SetObjectArrayElement(env, out, (jsize)i, s);
+        (*env)->DeleteLocalRef(env, s);
+    }
+    return out;
+}
+
+JNIEXPORT jfloatArray JNICALL
+Java_dev_tinyasr_app_TinyAsr_nativeLidPredict(JNIEnv *env, jclass clazz, jlong model,
+                                             jfloatArray pcm, jint n, jstring allowed) {
+    (void)clazz;
+    const TinylidModel *m = (const TinylidModel *)(intptr_t)model;
+    if (m == NULL || pcm == NULL || n <= 0 || n > (*env)->GetArrayLength(env, pcm)) return NULL;
+    uint32_t count = tinylid_num_languages(m);
+    float *probs = calloc(count, sizeof(float));
+    if (probs == NULL) return NULL;
+    float *audio = (*env)->GetFloatArrayElements(env, pcm, NULL);
+    if (audio == NULL) { free(probs); return NULL; }
+    int rc = tinylid_predict(m, audio, (size_t)n, 16000, 0, probs);
+    (*env)->ReleaseFloatArrayElements(env, pcm, audio, JNI_ABORT);
+    char *langs = dup_utf(env, allowed);
+    if ((*env)->ExceptionCheck(env)) { free(probs); free(langs); return NULL; }
+    if (rc == 0) rc = tinylid_restrict(m, probs, langs, probs);
+    free(langs);
+    jfloatArray out = NULL;
+    if (rc == 0) {
+        out = (*env)->NewFloatArray(env, (jsize)count);
+        if (out != NULL) (*env)->SetFloatArrayRegion(env, out, 0, (jsize)count, probs);
+    }
+    free(probs);
+    return out;
 }
 
 /* ---- streaming ---------------------------------------------------------- */

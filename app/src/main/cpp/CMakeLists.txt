@@ -12,9 +12,10 @@ add_library(tinyasr STATIC IMPORTED)
 set_target_properties(tinyasr PROPERTIES IMPORTED_LOCATION ${TINYASR_LIB})
 
 add_library(tinyasr_jni SHARED tinyasr_jni.c)
-target_include_directories(tinyasr_jni PRIVATE ${TINYASR_DIR}/include)
+target_include_directories(tinyasr_jni PRIVATE ${TINYASR_DIR}/include
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/tinylid/include)
 target_compile_options(tinyasr_jni PRIVATE -Wall -Wextra -O2)
-target_link_libraries(tinyasr_jni PRIVATE tinyasr log dl m)
+target_link_libraries(tinyasr_jni PRIVATE tinyasr android log dl m)
 target_link_options(tinyasr_jni PRIVATE
   -Wl,-z,max-page-size=16384
   -Wl,--gc-sections
