@@ -1,66 +1,103 @@
 package dev.tinyasr.app;
 
 import android.content.Context;
-import android.os.Environment;
-import android.util.Log;
 import android.net.Uri;
+import android.util.Log;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-import java.io.File;
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
-
-/**
- * Writes transcripts somewhere the user can find them, and hands out a
- * content:// URI for sharing.
- */
+/** Independent, temporary share copies and durable, retryable document snapshots. */
 public final class ShareFiles {
-
     private static final String TAG = "tinyasr";
+    static final ExecutorService exports = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "tinyasr-exports"); t.setDaemon(true); return t;
+    });
+    private static final Set<File> exporting = Collections.synchronizedSet(new HashSet<>());
+    private static final long SHARE_TTL_MS = 24 * 60 * 60 * 1000L;
 
-    private ShareFiles() {
+    private ShareFiles() {}
+
+    private static File directory(File parent, String name) throws IOException {
+        File dir = new File(parent, name);
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create " + name);
+        return dir;
     }
 
-    /**
-     * A timestamped .txt in the app's external files directory, so the user can
-     * pick it from any file manager (and so no storage permission is needed).
-     */
-    public static File newTranscript(Context context, String text) throws Exception {
-        File dir = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS);
-        if (dir == null) {
-            dir = context.getFilesDir();
+    private static File shareDirectory(Context context) throws IOException {
+        File dir = directory(context.getCacheDir(), "shared-exports");
+        File[] files = dir.listFiles();
+        long cutoff = System.currentTimeMillis() - SHARE_TTL_MS;
+        // shortcut: share URIs are temporary (24 hours); add saved-link management if durable links are needed.
+        if (files != null) for (File file : files) {
+            if (file.isFile() && file.lastModified() < cutoff) file.delete();
         }
-        if (!dir.isDirectory() && !dir.mkdirs()) {
-            dir = context.getCacheDir();
-        }
-        String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
-        File out = new File(dir, "transcript-" + stamp + ".txt");
-        try (java.io.FileOutputStream os = new java.io.FileOutputStream(out)) {
-            os.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        }
+        return dir;
+    }
+
+    public static File newRecording(Context context, File source) throws Exception {
+        File out = File.createTempFile("recording-", ".wav", shareDirectory(context));
+        try (InputStream in = new FileInputStream(source)) { ModelStore.copyBounded(in, out); }
+        catch (Exception error) { out.delete(); throw error; }
         return out;
     }
 
-    /** A content:// URI only if the file is inside one of our own directories. */
-    public static Uri shareUri(Context context, File file) {
-        try {
-            return FileProvider.getUriForFile(context, file);
-        } catch (Throwable t) {
-            Log.w(TAG, "no shareable uri for " + file, t);
-            return null;
-        }
+    public static File newTranscript(Context context, String text) throws IOException {
+        return writeText(shareDirectory(context), text);
     }
 
-    private static boolean isInside(File root, File dir) {
-        if (root == null || dir == null) {
-            return false;
-        }
+    public static File newSnapshot(Context context, String text) throws IOException {
+        return writeText(directory(context.getFilesDir(), "export-snapshots"), text);
+    }
+
+    private static File writeText(File dir, String text) throws IOException {
+        File out = File.createTempFile("transcript-", ".txt", dir);
+        try (FileOutputStream os = new FileOutputStream(out)) {
+            os.write(text.getBytes(StandardCharsets.UTF_8)); os.getFD().sync();
+        } catch (IOException | RuntimeException error) { out.delete(); throw error; }
+        return out;
+    }
+
+    public static File[] pendingSnapshots(Context context) {
+        File[] files = new File(context.getFilesDir(), "export-snapshots").listFiles(
+                f -> f.isFile() && f.getName().endsWith(".txt") && !exporting.contains(f));
+        if (files == null) return new File[0];
+        Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        return files;
+    }
+
+    public static boolean discardSnapshot(Context context, File file) {
         try {
-            String r = root.getCanonicalPath();
-            String d = dir.getCanonicalPath();
-            return d.equals(r) || d.startsWith(r + File.separator);
-        } catch (Exception e) {
-            return false;
-        }
+            File dir = new File(context.getFilesDir(), "export-snapshots").getCanonicalFile();
+            return dir.equals(file.getCanonicalFile().getParentFile()) && !exporting.contains(file) && file.delete();
+        } catch (IOException error) { return false; }
+    }
+
+    public interface ExportResult { void done(String error); }
+
+    /** Slow document providers must not hold up recognition metadata or microphone startup. */
+    public static void exportSnapshot(Context context, File snapshot, Uri destination, ExportResult result) {
+        final Context app = context.getApplicationContext();
+        if (!exporting.add(snapshot)) { result.done("this export is already running"); return; }
+        exports.execute(() -> {
+            String failure = null;
+            try (InputStream in = new FileInputStream(snapshot);
+                 OutputStream out = app.getContentResolver().openOutputStream(destination)) {
+                if (out == null) throw new IOException("cannot open export destination");
+                byte[] buffer = new byte[8192]; int count;
+                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            } catch (Exception error) {
+                Log.w(TAG, "document export failed; snapshot retained", error);
+                failure = error.getMessage() == null ? "export failed" : error.getMessage();
+            } finally { exporting.remove(snapshot); }
+            if (failure == null) discardSnapshot(app, snapshot);
+            result.done(failure);
+        });
+    }
+
+    public static Uri shareUri(Context context, File file) {
+        return androidx.core.content.FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", file);
     }
 }

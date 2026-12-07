@@ -1,6 +1,6 @@
 package dev.tinyasr.app;
 
-import java.nio.ByteBuffer;
+import android.content.res.AssetManager;
 
 /**
  * JNI bindings of the tinyasr C API.
@@ -22,15 +22,12 @@ public final class TinyAsr {
     private TinyAsr() {
     }
 
-    /** The library's version, i.e. the model file generations it reads. */
-    public static native int nativeVersion();
-
-    /** Loads {@code modelPath} (.tzf) and {@code vadPath} (silero_vad.onnx); 0 on failure. */
+    /** Loads ASR + VAD; throws IllegalStateException with the native reason on failure. */
     public static native long nativeLoadPaths(String modelPath, String vadPath, int threads);
 
-    public static native void nativeFree(long models);
+    public static native boolean nativeValidateModel(String path, boolean vad);
 
-    public static native int nativeChunkMs(long models);
+    public static native void nativeFree(long models);
 
     public static native int nativeLangCount(long models);
 
@@ -39,7 +36,13 @@ public final class TinyAsr {
     /** Pins the calling thread to the big cores; returns their count (0: unknown). */
     public static native int nativePinFast();
 
-    public static native void nativeSetThreads(long models, int threads);
+    // --- optional spoken language ID ---
+
+    public static native long nativeLidLoadAsset(AssetManager assets);
+    public static native long nativeLidLoad(String path);
+    public static native void nativeLidFree(long model);
+    public static native String[] nativeLidLanguages(long model);
+    public static native float[] nativeLidPredict(long model, float[] pcm, int n, String allowed);
 
     // --- streaming ---
 
@@ -63,7 +66,7 @@ public final class TinyAsr {
 
     public static native String nativeFileLang(long file);
 
-    /** 0..1, or -1. */
+    /** Audio recognized so far, 0..1; query only on the file's native owner thread. */
     public static native float nativeFileProgress(long file);
 
     public static native void nativeFileFree(long file);
@@ -73,8 +76,4 @@ public final class TinyAsr {
         return nativeLoadPaths(modelPath, vadPath, 0);
     }
 
-    /** Convenience that keeps the buffers alive as long as they are needed. */
-    public static long load(ByteBuffer model, ByteBuffer vad, int threads) {
-        return nativeLoadPaths(null, null, threads);
-    }
 }

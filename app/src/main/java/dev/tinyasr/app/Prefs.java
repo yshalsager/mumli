@@ -16,12 +16,15 @@ public final class Prefs {
 
     private static final String KEY_LAST_TEXT = "last_text";
     private static final String KEY_LAST_META = "last_meta";
+    private static final String KEY_UNSAVED = "result_unsaved";
+    private static final String KEY_MODELS_CHANGED = "models_changed";
+    private static final java.util.concurrent.atomic.AtomicLong modelRevision = new java.util.concurrent.atomic.AtomicLong();
     private static final String KEY_INFLIGHT = "inflight";
     private static final String KEY_LAST_CRASH = "last_crash";
     private static final String KEY_CRASHES = "crashes";
     private static final String KEY_SAFE_MODE = "safe_mode";
+    private static final String KEY_VOICE_BANNER = "voice_banner_dismissed";
     private static final String KEY_LANG_PREFIX = "lang:";
-    private static final String KEY_LANGS_PREFIX = "langs:";
 
     private final SharedPreferences prefs;
 
@@ -40,8 +43,38 @@ public final class Prefs {
         return prefs.getString(KEY_LAST_META, "");
     }
 
-    public void setLastResult(String text, String meta) {
-        prefs.edit().putString(KEY_LAST_TEXT, text).putString(KEY_LAST_META, meta).apply();
+    public boolean saveResult(String text, String meta) {
+        boolean saved = prefs.edit().putString(KEY_LAST_TEXT, text).putString(KEY_LAST_META, meta)
+                .putBoolean(KEY_UNSAVED, false).commit();
+        // A failed commit still updates SharedPreferences' process memory, preserving text for export.
+        if (!saved) prefs.edit().putBoolean(KEY_UNSAVED, true).apply();
+        return saved;
+    }
+
+    public boolean hasUnsavedResult() { return prefs.getBoolean(KEY_UNSAVED, false); }
+
+    public SharedPreferences.OnSharedPreferenceChangeListener observeResults(Runnable changed) {
+        SharedPreferences.OnSharedPreferenceChangeListener listener = (p, key) -> {
+            if (KEY_LAST_TEXT.equals(key) || KEY_LAST_META.equals(key) || KEY_UNSAVED.equals(key)) changed.run();
+        };
+        prefs.registerOnSharedPreferenceChangeListener(listener);
+        return listener;
+    }
+
+    public void stopObservingResults(SharedPreferences.OnSharedPreferenceChangeListener listener) {
+        prefs.unregisterOnSharedPreferenceChangeListener(listener);
+    }
+
+    public void modelsChanged() {
+        prefs.edit().putLong(KEY_MODELS_CHANGED, modelRevision.incrementAndGet()).apply();
+    }
+
+    public SharedPreferences.OnSharedPreferenceChangeListener observeModels(Runnable changed) {
+        SharedPreferences.OnSharedPreferenceChangeListener listener = (p, key) -> {
+            if (KEY_MODELS_CHANGED.equals(key)) changed.run();
+        };
+        prefs.registerOnSharedPreferenceChangeListener(listener);
+        return listener;
     }
 
     // --- crash marker --------------------------------------------------------
@@ -80,6 +113,10 @@ public final class Prefs {
         return prefs.getString(KEY_LAST_CRASH, null);
     }
 
+    public boolean voiceBannerDismissed() { return prefs.getBoolean(KEY_VOICE_BANNER, false); }
+
+    public void dismissVoiceBanner() { prefs.edit().putBoolean(KEY_VOICE_BANNER, true).apply(); }
+
     public void clearCrashState() {
         prefs.edit().putInt(KEY_CRASHES, 0).putBoolean(KEY_SAFE_MODE, false)
                 .remove(KEY_LAST_CRASH).apply();
@@ -103,11 +140,4 @@ public final class Prefs {
         prefs.edit().putString(KEY_LANG_PREFIX + pack.getName(), lang).apply();
     }
 
-    public String langsFor(File pack) {
-        return prefs.getString(KEY_LANGS_PREFIX + pack.getName(), "");
-    }
-
-    public void setLangs(File pack, String csv) {
-        prefs.edit().putString(KEY_LANGS_PREFIX + pack.getName(), csv).apply();
-    }
 }

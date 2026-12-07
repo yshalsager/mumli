@@ -20,20 +20,16 @@ public final class Transcript {
 
         /** Words that may still change; replaces the previous partial ("" clears it). */
         void partial(String text);
-
-        void language(String lang);
     }
 
     private Transcript() {
     }
 
-    /** Returns true when the events carried any text activity. */
-    public static boolean dispatch(String json, Sink sink) throws Exception {
+    public static void dispatch(String json, Sink sink) throws Exception {
         if (json == null || json.length() <= 2) {
-            return false;
+            return;
         }
         JSONArray events = new JSONArray(json);
-        boolean active = false;
         for (int i = 0; i < events.length(); i++) {
             JSONObject e = events.optJSONObject(i);
             if (e == null) {
@@ -44,7 +40,6 @@ public final class Transcript {
                     String t = join(e.optJSONArray("words"));
                     if (!t.isEmpty()) {
                         sink.commit(t);
-                        active = true;
                     }
                     break;
                 }
@@ -64,27 +59,23 @@ public final class Transcript {
                         t = join ? open + tail : open + " " + tail;
                     }
                     sink.partial(t);
-                    if (!t.isEmpty()) {
-                        active = true;
-                    }
                     break;
                 }
-                case "language":
-                    sink.language(e.optString("lang"));
-                    break;
                 default:
                     break;
             }
         }
-        return active;
     }
 
     /** Joins words with spaces unless a word asks to be glued to the previous one. */
     public static String join(JSONArray words) {
-        if (words == null) {
-            return "";
-        }
         StringBuilder sb = new StringBuilder();
+        append(sb, words);
+        return sb.toString();
+    }
+
+    static void append(StringBuilder sb, JSONArray words) {
+        if (words == null) return;
         for (int i = 0; i < words.length(); i++) {
             JSONObject w = words.optJSONObject(i);
             if (w == null) {
@@ -99,6 +90,5 @@ public final class Transcript {
             }
             sb.append(t);
         }
-        return sb.toString();
     }
 }

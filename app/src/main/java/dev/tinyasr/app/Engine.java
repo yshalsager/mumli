@@ -1,7 +1,10 @@
 package dev.tinyasr.app;
 
+import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Serialises every engine call onto one thread.
@@ -26,55 +29,60 @@ public final class Engine {
 
     /** Work that runs on the engine thread. Implementations must not block on the UI. */
     public interface Job {
-        void run(Handle h) throws Exception;
+        void run(Engine engine) throws Exception;
     }
 
-    /**
-     * A loaded pack. Valid only inside the job that loaded it; {@link #run}
-     * keeps the pack resident between jobs.
-     */
-    public interface Handle {
-        long models();
+    /** Loaded state is valid only inside a Job on the owner thread. */
+    public long models() { return models; }
+    public String[] langs() { return langs; }
 
-        String[] langs();
-    }
+    private final ExecutorService thread = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "tinyasr-engine"); t.setDaemon(true); return t;
+    });
+    private long loadedSize, loadedStamp, vadSize, vadStamp;
+    private final java.util.concurrent.atomic.AtomicLong activityOwner = new java.util.concurrent.atomic.AtomicLong();
+    private boolean liveBorrowed;
 
-    private final WorkThread thread = new WorkThread("tinyasr-engine");
-    private final Object lock = new Object();
+    long attachActivity() { return activityOwner.incrementAndGet(); }
+    void retainLive() { liveBorrowed = true; }
+    void releaseLive() { liveBorrowed = false; }
 
     private volatile long models;
     private volatile String loadedPath;
     private volatile String[] langs;
 
-    private Engine() {
-        thread.start();
-    }
+    private Engine() {}
 
     /**
-     * Ensures {@code packPath} is the resident pack, then runs {@code job} on
-     * the engine thread. The callback is invoked on the engine thread.
+     * Ensures {@code packPath} is the resident pack (null reuses the loaded pack),
+     * then runs {@code job} on the engine thread. The callback is invoked there.
      */
     public void submit(final String packPath, final Job job, final Callback callback) {
-        thread.post(() -> {
-            String error = null;
-            try {
-                ensure(packPath);
-                if (models == 0) {
-                    throw new IllegalStateException("engine could not load " + shortName(packPath));
-                }
-                job.run(new Handle() {
-                    @Override
-                    public long models() {
-                        return models;
-                    }
+        submit(packPath, null, job, callback);
+    }
 
-                    @Override
-                    public String[] langs() {
-                        return langs;
-                    }
-                });
+    public void submit(final String packPath, final Transcriber.Cancellation cancel,
+                       final Job job, final Callback callback) {
+        post(() -> {
+            String error = null;
+            long watch = 0;
+            try {
+                if (cancel != null) cancel.check();
+                if (packPath != null) {
+                    if (liveBorrowed) throw new IllegalStateException("previous Live session is still finishing; retry");
+                    if (NativeWatch.safeMode()) throw new IllegalStateException("models paused after interrupted recognition");
+                    watch = NativeWatch.begin("recognition " + new File(packPath).getName());
+                }
+                ensure(packPath);
+                if (cancel != null) cancel.check();
+                if (models == 0) {
+                    throw new IllegalStateException("engine could not load " + new File(packPath).getName());
+                }
+                job.run(this);
             } catch (Throwable t) {
                 error = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+            } finally {
+                if (watch != 0) NativeWatch.end(watch);
             }
             if (callback != null) {
                 callback.done(error);
@@ -83,9 +91,13 @@ public final class Engine {
     }
 
     /** Drops the resident pack (a no-op if none is loaded). Runs on the engine thread. */
-    public void unload(final Runnable after) {
-        thread.post(() -> {
-            if (models != 0) {
+    public void unload(final Runnable after) { unload(0, after); }
+
+    void unloadForActivity(long owner) { unload(owner, null); }
+
+    private void unload(long owner, final Runnable after) {
+        post(() -> {
+            if (models != 0 && !liveBorrowed && (owner == 0 || activityOwner.get() == owner)) {
                 TinyAsr.nativeFree(models);
                 models = 0;
                 loadedPath = null;
@@ -103,34 +115,37 @@ public final class Engine {
     }
 
     private void ensure(String packPath) {
-        if (models != 0 && packPath.equals(loadedPath)) {
+        if (packPath == null) {
+            if (models == 0) {
+                throw new IllegalStateException("no model loaded");
+            }
             return;
         }
+        File file = new File(packPath), vad = ModelStore.vadFile();
+        long size = file.length(), stamp = file.lastModified();
+        long vs = vad.length(), vt = vad.lastModified();
+        if (models != 0 && packPath.equals(loadedPath) && size == loadedSize
+                && stamp == loadedStamp && vs == vadSize && vt == vadStamp) return;
         if (models != 0) {
             TinyAsr.nativeFree(models);
             models = 0;
             loadedPath = null;
             langs = null;
         }
-        synchronized (lock) {
-            long h = TinyAsr.load(packPath, ModelStore.vadFile().getAbsolutePath());
-            if (h == 0) {
-                return;
-            }
-            int n = TinyAsr.nativeLangCount(h);
-            String[] codes = new String[n];
-            for (int i = 0; i < n; i++) {
-                codes[i] = TinyAsr.nativeLang(h, i);
-            }
-            models = h;
-            loadedPath = packPath;
-            langs = codes;
+        long h = TinyAsr.load(packPath, vad.getAbsolutePath());
+        if (h == 0) return;
+        if (file.length() != size || file.lastModified() != stamp
+                || vad.length() != vs || vad.lastModified() != vt) {
+            TinyAsr.nativeFree(h);
+            throw new IllegalStateException("model changed while loading; retry");
         }
-    }
-
-    private static String shortName(String path) {
-        int slash = path.lastIndexOf('/');
-        return slash >= 0 ? path.substring(slash + 1) : path;
+        int n = TinyAsr.nativeLangCount(h);
+        String[] codes = new String[n];
+        for (int i = 0; i < n; i++) codes[i] = TinyAsr.nativeLang(h, i);
+        models = h;
+        loadedPath = packPath;
+        langs = codes;
+        loadedSize = size; loadedStamp = stamp; vadSize = vs; vadStamp = vt;
     }
 
     /** PCM16LE -> float [-1,1], as the engine expects. */
@@ -144,32 +159,11 @@ public final class Engine {
         return out;
     }
 
-    /** A single daemon thread that owns the engine handles. */
-    private static final class WorkThread extends Thread {
-        private final java.util.concurrent.LinkedBlockingQueue<Runnable> queue =
-                new java.util.concurrent.LinkedBlockingQueue<>();
-
-        WorkThread(String name) {
-            super(name);
-            setDaemon(true);
-        }
-
-        void post(Runnable r) {
-            queue.add(r);
-        }
-
-        @Override
-        public void run() {
-            while (true) {
-                try {
-                    Runnable r = queue.take();
-                    r.run();
-                } catch (InterruptedException e) {
-                    return;
-                } catch (Throwable t) {
-                    android.util.Log.e("tinyasr", "engine job failed", t);
-                }
-            }
-        }
+    private void post(Runnable work) {
+        // submit also contains logging failures: neither may replace the native owner thread.
+        thread.submit(() -> {
+            try { work.run(); }
+            catch (Throwable error) { android.util.Log.e("tinyasr", "engine job failed", error); }
+        });
     }
 }

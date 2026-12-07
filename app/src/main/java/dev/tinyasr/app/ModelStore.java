@@ -13,6 +13,8 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
@@ -38,6 +40,22 @@ import java.util.zip.GZIPInputStream;
 public final class ModelStore {
 
     private static final String TAG = "tinyasr";
+    private static final java.util.concurrent.ExecutorService mutations = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "tinyasr-models"); t.setDaemon(true); return t;
+    });
+    private static final java.util.concurrent.atomic.AtomicInteger pending = new java.util.concurrent.atomic.AtomicInteger();
+
+    public static boolean isBusy() { return pending.get() != 0; }
+
+    /** Serialize accepted model changes across Activity recreation, including removal and Full defaults. */
+    public static void submit(Context context, Runnable work) {
+        final Prefs prefs = new Prefs(context.getApplicationContext());
+        pending.incrementAndGet(); prefs.modelsChanged();
+        mutations.execute(() -> {
+            try { work.run(); }
+            finally { pending.decrementAndGet(); prefs.modelsChanged(); }
+        });
+    }
 
     public static final String VAD = "silero_vad.onnx";
     public static final String LID = "tinylid.bin";
@@ -89,15 +107,24 @@ public final class ModelStore {
         return out;
     }
 
+    public static List<ModelCatalog.Pack> catalog(Context context) {
+        List<ModelCatalog.Pack> result = new ArrayList<>();
+        for (File file : packs(context)) {
+            try { result.add(ModelCatalog.read(file)); }
+            catch (IOException error) { Log.w(TAG, "cannot read model metadata: " + file.getName(), error); }
+        }
+        return result;
+    }
+
     public static boolean isKnown(String name) {
         if (name == null) {
             return false;
         }
         String n = name.toLowerCase(Locale.ROOT);
-        return n.endsWith(".tzf") || n.equals(VAD) || n.equals(LID);
+        return n.endsWith(".tzf") || n.equals(VAD);
     }
 
-    /** Copies whatever the "full" flavor ships; a no-op for the "core" flavor. */
+    /** Copies whatever the "full" flavor ships; a no-op for the "small" flavor. */
     public static void installBundled(Context context) throws IOException {
         String[] names;
         try {
@@ -125,46 +152,28 @@ public final class ModelStore {
         if (lower.endsWith(".gz")) {
             name = name.substring(0, name.length() - 3);
         }
+        if (LID.equalsIgnoreCase(name)) {
+            throw new IOException("Language detection is built in; no tinylid model import is needed.");
+        }
         if (!isKnown(name)) {
-            throw new IOException("unsupported file '" + name + "' — need *.tzf, " + VAD + " or " + LID);
+            throw new IOException("unsupported file '" + name + "' — need *.tzf or " + VAD);
         }
 
+        if (VAD.equalsIgnoreCase(name)) name = VAD;
         File out = new File(dir(context), name);
-        File tmp = new File(dir(context), name + ".part");
-
-        try (InputStream raw = context.getContentResolver().openInputStream(uri)) {
-            if (raw == null) {
-                throw new IOException("cannot read " + uri);
-            }
-            InputStream in = maybeGunzip(raw);
-            try (OutputStream os = new BufferedOutputStream(new FileOutputStream(tmp), 1 << 16)) {
-                byte[] buf = new byte[1 << 16];
-                int n;
-                while ((n = in.read(buf)) > 0) {
-                    os.write(buf, 0, n);
-                }
-            } finally {
-                in.close();
-            }
-        }
-
+        File tmp = File.createTempFile("import-", ".part", dir(context));
         try {
+            try (InputStream raw = context.getContentResolver().openInputStream(uri)) {
+                if (raw == null) throw new IOException("cannot read " + uri);
+                try (InputStream in = maybeGunzip(raw)) { copyBounded(in, tmp); }
+            }
             validate(tmp, name);
-        } catch (IOException e) {
-            //noinspection ResultOfMethodCallIgnored
+            publish(tmp, out);
+            Log.i(TAG, "imported " + name + " (" + out.length() + " bytes)");
+            return out;
+        } finally {
             tmp.delete();
-            throw e;
         }
-
-        //noinspection ResultOfMethodCallIgnored
-        out.delete();
-        if (!tmp.renameTo(out)) {
-            //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
-            throw new IOException("could not store " + name);
-        }
-        Log.i(TAG, "imported " + name + " (" + out.length() + " bytes)");
-        return out;
     }
 
     public static String describe(Context context) {
@@ -221,11 +230,11 @@ public final class ModelStore {
             return "";
         }
         StringBuilder sb = new StringBuilder();
-        try (InputStream in = new FileInputStream(f)) {
-            byte[] buf = new byte[8192];
+        try (Reader in = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8)) {
+            char[] buf = new char[8192];
             int n;
             while ((n = in.read(buf)) > 0) {
-                sb.append(new String(buf, 0, n, StandardCharsets.UTF_8));
+                sb.append(buf, 0, n);
             }
         } catch (IOException e) {
             return "cannot read log: " + e;
@@ -237,27 +246,14 @@ public final class ModelStore {
 
     private static void copyAsset(Context context, String name) throws IOException {
         File out = new File(dir(context), name);
-        long expected = -1;
-        try (InputStream probe = context.getAssets().open("models/" + name)) {
-            expected = probe.available();
-        }
-        if (out.exists() && out.length() > 0 && (expected <= 0 || out.length() == expected)) {
-            return;
-        }
-        File tmp = new File(dir(context), name + ".part");
-        try (InputStream in = context.getAssets().open("models/" + name);
-             OutputStream os = new BufferedOutputStream(new FileOutputStream(tmp), 1 << 16)) {
-            byte[] buf = new byte[1 << 16];
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                os.write(buf, 0, n);
+        if (out.isFile() && out.length() > 0) return;
+        File tmp = File.createTempFile("bundled-", ".part", dir(context));
+        try {
+            try (InputStream in = context.getAssets().open("models/" + name)) { copyBounded(in, tmp); }
+            synchronized (ModelStore.class) {
+                if (!out.isFile() || out.length() == 0) publish(tmp, out);
             }
-        }
-        //noinspection ResultOfMethodCallIgnored
-        out.delete();
-        if (!tmp.renameTo(out)) {
-            throw new IOException("could not move " + tmp + " to " + out);
-        }
+        } finally { tmp.delete(); }
         Log.i(TAG, "installed bundled " + name + " (" + out.length() + " bytes)");
     }
 
@@ -273,25 +269,37 @@ public final class ModelStore {
         return in;
     }
 
+    static void copyBounded(InputStream in, File file) throws IOException {
+        try (FileOutputStream raw = new FileOutputStream(file);
+             OutputStream out = new BufferedOutputStream(raw, 1 << 16)) {
+            byte[] buffer = new byte[1 << 16];
+            long total = 0;
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("import cancelled");
+                total += n;
+                if (total > 256L * 1024 * 1024) throw new IOException("file exceeds 256 MiB");
+                out.write(buffer, 0, n);
+            }
+            out.flush();
+            raw.getFD().sync();
+        }
+    }
+
+    private static synchronized void publish(File tmp, File out) throws IOException {
+        try { android.system.Os.rename(tmp.getAbsolutePath(), out.getAbsolutePath()); }
+        catch (android.system.ErrnoException error) { throw new IOException("could not store " + out.getName(), error); }
+    }
+
     private static void validate(File f, String name) throws IOException {
-        byte[] head = new byte[4];
-        int n;
-        try (InputStream in = new FileInputStream(f)) {
-            n = in.read(head);
-        }
-        if (n < 4) {
-            throw new IOException(name + " is too small to be a model");
-        }
-        String lower = name.toLowerCase(Locale.ROOT);
-        if (lower.endsWith(".tzf")) {
-            if (head[0] != 'T' || head[1] != 'Z' || head[2] != 'F') {
-                throw new IOException(name + " is not a TZF pack (magic " + new String(head) + ")");
+        boolean vad = VAD.equalsIgnoreCase(name);
+        if (!vad) ModelCatalog.read(f);
+        long watch = NativeWatch.begin("validate import " + name);
+        try {
+            if (!TinyAsr.nativeValidateModel(f.getAbsolutePath(), vad)) {
+                throw new IOException(name + " is unsupported, incomplete, or invalid; existing model was kept");
             }
-        } else if (lower.equals(LID)) {
-            if (head[0] != 'T' || head[1] != 'L' || head[2] != 'I' || head[3] != 'D') {
-                throw new IOException(name + " is not a TLID model");
-            }
-        }
+        } finally { NativeWatch.end(watch); }
     }
 
     private static String displayName(Context context, Uri uri) {
