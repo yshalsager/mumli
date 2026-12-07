@@ -29,7 +29,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.13'
+          gradle-version: '9.6.1'
 
       - name: Install SDK packages
         run: sdkmanager "platforms;android-34" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.1.0" "ndk;27.0.12077973" "cmake;3.22.1"

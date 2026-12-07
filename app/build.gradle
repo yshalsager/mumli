@@ -20,14 +20,14 @@ dependencies {
 tasks.register('hostTestClasspath') {
     dependsOn 'compileSmallDebugJavaWithJavac'
     doLast {
-        file("$buildDir/host-test-classpath.txt").text = tasks.named('compileSmallDebugJavaWithJavac').get().classpath.asPath
+        layout.buildDirectory.file("host-test-classpath.txt").get().asFile.text = tasks.named('compileSmallDebugJavaWithJavac').get().classpath.asPath
     }
 }
 
 android {
-    namespace 'dev.tinyasr.app'
+    namespace = 'dev.tinyasr.app'
     compileSdk 36
-    ndkVersion '27.0.12077973'
+    ndkVersion = '27.0.12077973'
 
     defaultConfig {
         applicationId "com.yshalsager.mumli"
@@ -42,15 +42,17 @@ android {
     }
 
     // Owned emulator checks exercise the optimized APK, not only the debug build.
-    testBuildType project.hasProperty('testX86') ? 'release' : 'debug'
+    testBuildType = project.hasProperty('testX86') ? 'release' : 'debug'
 
     buildTypes {
         release {
             minifyEnabled true
-            shrinkResources true
+            shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // Emulator test builds only (-PtestX86): keep what the instrumentation test calls directly.
+            if (project.hasProperty('testX86')) proguardFiles 'proguard-test-rules.pro'
             // Local builds use the development certificate; publication stays license-gated.
-            signingConfig signingConfigs.debug
+            signingConfig = signingConfigs.debug
         }
     }
 
@@ -74,15 +76,15 @@ android {
 
     externalNativeBuild {
         cmake {
-            path "src/main/cpp/CMakeLists.txt"
-            version "3.22.1"
+            path = "src/main/cpp/CMakeLists.txt"
+            version = "3.22.1"
         }
     }
 
     // .tzf packs are compressed in the APK (they are copied out on first run anyway, ~22% smaller APK).
     // tinylid.bin is read straight from the APK and the tiny VAD is not worth compressing: keep both stored.
     androidResources {
-        generateLocaleConfig true
+        generateLocaleConfig = true
         noCompress 'bin', 'onnx'
     }
 
