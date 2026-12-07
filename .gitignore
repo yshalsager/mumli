@@ -12,8 +12,12 @@ app/.cxx/
 # the app. The "full" flavor's assets are staged by scripts/build-engine.sh.
 app/src/full/assets/models/*.tzf
 app/src/full/assets/models/*.onnx
+app/src/main/assets/models/tinylid.bin
+native/target/
+app/src/main/cpp/prebuilt/x86_64/
 
 # Credentials and sessions must never be committed.
 *.session
 *.session-journal
 .env
+__pycache__/

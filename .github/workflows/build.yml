@@ -7,6 +7,16 @@ on:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 23
+            target: google_apis
+          - api: 36
+            target: google_apis
+          - api: 36
+            target: google_apis_ps16k
     steps:
       - uses: actions/checkout@v4
 
@@ -19,10 +29,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.13'
 
       - name: Install SDK packages
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+        run: sdkmanager "platforms;android-34" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.1.0" "ndk;27.0.12077973" "cmake;3.22.1"
 
       # Builds the tinyasr engine for arm64 from its pinned revision and stages
       # the static library, the header and the model packs for the "full" flavor.
@@ -31,13 +41,58 @@ jobs:
           rustup target add aarch64-linux-android
           scripts/build-engine.sh
 
-      - name: Check layouts
-        run: scripts/check-layout.sh
+      - name: Check layouts and dictation logic
+        run: |
+          scripts/check-layout.sh
+          scripts/test-engine.sh
+          scripts/test-mic-capture.sh
+          scripts/test-language-routing.sh "$PWD"
+          scripts/test-audio.sh
+          scripts/test-storage.sh
+          scripts/test-native-watch.sh
+          scripts/test-preferences.sh
+          python3 scripts/test-recognition-service.py
+          python3 -m unittest discover -s tests -p 'test_*.py'
+          cargo test --manifest-path native/Cargo.toml --locked -j 2 -p tinyasr -p tinylid -p tinyasr-android
+          scripts/test-native-language.sh
 
-      - name: Assemble debug APKs
-        run: gradle assembleCoreDebug assembleFullDebug --no-daemon
+      - name: Verify retained file task lifecycle and progress
+        run: python3 scripts/test-file-task.py
 
-      - uses: actions/upload-artifact@v4
+      - name: Assemble and lint debug and optimized small
+        run: ./gradlew hostTestClasspath assembleSmallDebug assembleSmallRelease lintSmallDebug lintSmallRelease assembleSmallDebugAndroidTest --no-daemon -Dorg.gradle.workers.max=2
+
+      - name: Verify optimized small size and packaging
+        run: |
+          python3 scripts/check-small-apk.py app/build/outputs/apk/small/release/app-small-release.apk app/build/outputs/apk/small/debug/app-small-debug.apk
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify app/build/outputs/apk/small/release/app-small-release.apk
+          "$ANDROID_HOME/build-tools/36.1.0/zipalign" -c -P 16 4 app/build/outputs/apk/small/release/app-small-release.apk
+
+      - name: Verify the real Live queue callback
+        run: |
+          scripts/test-live-drain.sh
+          scripts/test-voice-policy.sh
+          scripts/test-voice-input.sh
+
+      - name: Build native emulator test library
+        run: TINYASR_TEST_X86_64=1 scripts/build-engine.sh
+
+      - name: Enable KVM for the owned CI emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Android decoder, detector, storage, IME declaration and capture lifecycle smoke
+        uses: reactivecircus/android-emulator-runner@v2
         with:
-          name: tinyasr-debug-apk
-          path: app/build/outputs/apk/*/debug/*.apk
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: ${{ matrix.target }}
+          disable-animations: true
+          script: |
+            if [ '${{ matrix.target }}' = google_apis_ps16k ]; then test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = 16384; fi
+            ./gradlew -PtestX86 connectedSmallReleaseAndroidTest --no-daemon -Dorg.gradle.workers.max=2
+
+      # Detector experiment is local-only until tinylid runtime licensing is clarified.
+      # Do not publish APK artifacts from this workflow.
