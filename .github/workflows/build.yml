@@ -25,7 +25,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # The runner image already has the SDK; the action's default 'tools' package no longer exists.
       - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -92,7 +95,17 @@ jobs:
           disable-animations: true
           script: |
             if [ '${{ matrix.target }}' = google_apis_ps16k ]; then test "$(adb shell getconf PAGE_SIZE | tr -d '\r')" = 16384; fi
-            ./gradlew -PtestX86 connectedSmallReleaseAndroidTest --no-daemon -Dorg.gradle.workers.max=2
+            ./gradlew -PtestX86 connectedSmallReleaseAndroidTest --no-daemon -Dorg.gradle.workers.max=2 || { adb logcat -d > logcat.txt; exit 1; }
 
-      # Detector experiment is local-only until tinylid runtime licensing is clarified.
-      # Do not publish APK artifacts from this workflow.
+      - name: Keep the Android test report when the emulator run fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-report-api${{ matrix.api }}-${{ matrix.target }}
+          path: |
+            app/build/reports/androidTests
+            app/build/outputs/androidTest-results
+            logcat.txt
+          if-no-files-found: ignore
+
+      # APKs are published by release.yml (tag push), not by this workflow.
