@@ -8,8 +8,7 @@ app/.cxx/
 .idea/
 .DS_Store
 
-# Model packs: large, and fetched with docs/download_models.py or imported in
-# the app. The "full" flavor's assets are staged by scripts/build-engine.sh.
+# Model packs: large; staged by scripts/build-engine.sh or imported in the app. The "full" flavor's assets are staged by scripts/build-engine.sh.
 app/src/full/assets/models/*.tzf
 app/src/full/assets/models/*.onnx
 app/src/main/assets/models/tinylid.bin
@@ -22,5 +21,5 @@ app/src/main/cpp/prebuilt/x86_64/
 .env
 __pycache__/
 
-# Local secrets (Telegram API credentials for docs/download_models.py).
+# Local secrets.
 mise.local.toml

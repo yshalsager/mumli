@@ -144,7 +144,7 @@ public final class ModelStore {
 
     /**
      * Copies one picked document into the model dir, accepting gzipped packs
-     * (the form Telegram serves them in) and validating the container magic.
+     * (the form upstream publishes them in) and validating the container magic.
      */
     public static File importUri(Context context, Uri uri) throws IOException {
         String name = displayName(context, uri);

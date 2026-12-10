@@ -2,8 +2,8 @@
  * JNI bridge between dev.tinyasr.app.TinyAsr and the tinyasr C API
  * (https://github.com/dkaraush/tinyasr, GPL-3.0-or-later).
  *
- * Unlike Telegram's monolithic libtmessages.so this library has no JNI_OnLoad
- * and no dependency on any Telegram Java class, so it loads in any app.
+ * This library has no JNI_OnLoad and no dependency on app Java classes, so it
+ * loads in any app.
  *
  * All calls for one models object must come from the same thread while a
  * session or file of it is running; the Java side serialises them.

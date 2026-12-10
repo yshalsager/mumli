@@ -7,8 +7,8 @@ import android.content.res.AssetManager;
  *
  * The native library is built from the engine's own source
  * (https://github.com/dkaraush/tinyasr, GPL-3.0-or-later) into
- * libtinyasr_jni.so. Unlike Telegram's libtmessages.so it has no JNI_OnLoad
- * that looks up Telegram classes, so it links into any app.
+ * libtinyasr_jni.so. It has no JNI_OnLoad
+ * that looks up app classes, so it links into any app.
  *
  * Every call for one models object must come from the same thread while a
  * session or file of it is running.

@@ -2,31 +2,19 @@
 
 ## The idea
 
-Telegram ships an offline speech recognizer on the phone. It is small, fast, has
-punctuation and end-of-turn detection, and it runs without a network — which
-means it is a perfectly good **on-device** recognizer, not just a Telegram
-feature.
-
-So: take the engine, drop the chat app, and wrap it in something that does the
-four things people actually want from on-device speech:
+[`tinyasr`](https://github.com/dkaraush/tinyasr) is a small, fast, open speech
+recognizer with punctuation and end-of-turn detection that runs without a
+network. Mumli wraps it in something that does the four things people actually
+want from on-device speech:
 
 1. **transcribe a file** (a meeting recording, a voice note someone sent you),
 2. **record and transcribe** (a memo),
 3. **live captions** while you talk,
 4. **be the phone's dictation engine**, so every keyboard and app can use it.
 
-That is this app. No account, no network permission, no audio leaving the device.
-
-## Why it needed rebuilding rather than reusing
-
-The obvious shortcut — keep Telegram's `libtmessages.so` and call its JNI entry
-points — does not work: its `JNI_OnLoad` looks up methods on Telegram's own Java
-classes, and a failed lookup aborts the process the moment the library is
-loaded. It is a plugin of the Telegram client, not a library.
-
-The engine underneath (`tinyasr`) is its own open project, so the honest route is
-to build it from source and write a small bridge. That is what this repo does —
-and it is why the app no longer contains a single line of Telegram code.
+No account, no network permission, no audio leaving the device. The engine is
+built from source (Rust, vendored in `third_party/tinyasr/`) and reached through a
+small JNI bridge.
 
 
 ## The moving parts
@@ -75,5 +63,4 @@ auto-detect as an explicit choice.
 * The EOU head, LID (`tinylid.bin`) and multi-language auto-detect are engine
   features the app uses lightly: auto-detect is opt-in and the phone-wide
   `RecognitionService` pins the first pack's language.
-* Packs are Telegram documents. They are redistributed here for convenience;
-  check your own obligations before doing the same.
+* Packs and the engine are GPL-3.0-or-later; see `NOTICE`.

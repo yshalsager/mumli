@@ -49,40 +49,46 @@ characters).
 
 ## The model packs
 
-All packs are Telegram documents, distributed gzip-compressed and unpacked by
-the client. Byte sizes below are **uncompressed**. `tinyasr` reads both the
-**TZF1–TZF7** generations, so every pack below works.
-
-The current catalogue (`messages.getTranscriptionModels`, version 1) lists
-**7 documents** — 5 language packs plus the VAD and the language-ID model:
+Packs come from upstream's [`models/`](https://github.com/dkaraush/tinyasr/tree/d3834d1ef2eaee087522bed93b2a01e93cf98518/models)
+folder at the pinned revision (GPL-3.0-or-later, gzip-compressed there; sizes
+below are **uncompressed**). `scripts/build-engine.sh` unpacks the ones the
+`full` flavor bundles; the rest can be imported in the app. The engine reads
+**TZF1-TZF7**, so every pack below loads. `ar.tzf` and `en-ru-uk.tzf` are the
+ones Mumli bundles.
 
 | File | Languages | Bytes | Generation | SHA-256 |
-|---|---|---|---|---|
-| `en.tzf` (`en-ru-uk`) | en, ru, uk | 35,860,640 | TZF2 | `3316a3f320c1335b88b9e6707e954b1a3ec184cb8b24d55f14cbe6ab2dd467ed` |
-| `es.tzf` (`en-es-it-pt`) | en, es, it, pt | 36,923,517 | TZF2 | `98d3abe71079ee4362ec616306937c6b06142e060aad32554ab7fa59a76d8e71` |
-| `fa.tzf` (`en-fa`) | en, fa | 34,619,123 | TZF2 | `9611cbc97a151a205038d7dbb8062d1ad0c7844084706cd4eed804db2305422b` |
-| `uz.tzf` (`en-ru-uz`) | en, ru, uz | 35,686,768 | TZF2 | `167e9a0e9ad389e6688bf7ac554d73c7e0c345c8df71b9c16fdf98d01748a563` |
-| `km.tzf` (`en-km`) | en, km | 34,618,278 | TZF2 | `611c01616d7fe705c6e365fd4fd44b3077f30db12c169d287b1a6d54c193797b` |
-| `silero_vad.onnx` | — (VAD, required) | 2,327,524 | — | `1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3` |
-| `tinylid.bin` | — (language ID) | 4,428,852 | `TLID` | `36d47bdbbb0280e9eb2c73342445dd6b89707ee768d3edd32b5c07275698fd27` |
+|---|---|---:|---|---|
+| `ar.tzf` | ar, ar-EG, ar-Levantine, ar-Gulf, ar-IQ, ar-MA, ar-DZ, ar-TN, ar-LY, ar-SD, ar-YE, ar-MR | 47,732,701 | TZF7 | `9d7104277ee5cb5e6e2b66ad135ea1eea841ea43b1eb4108227e1ad47bcfaf41` |
+| `bg-sr-hr-bs-sl-mk.tzf` | bg, sr, sr_latn, hr, bs, sl, mk | 41,178,617 | TZF7 | `e368b3d48c6cf6d33f7b601eda3eed32c29240ac84ee03950daedcc41e4f9eb3` |
+| `en-es-it-pt.tzf` | en, es, it, pt | 36,923,569 | TZF3 | `93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3` |
+| `en-fa.tzf` | en, fa | 34,619,127 | TZF3 | `35464d05b0f542c898a1194fb7d5abcb99f2743760abcf4dc48934e08a0583c8` |
+| `en-km.tzf` | en, km | 34,618,350 | TZF3 | `5ab914b9d8e694ebfbb97483e732b0988ba2921baf4d36ce65f75182ca8d92d1` |
+| `en-ru-uk.tzf` | en, ru, uk | 38,257,705 | TZF3 | `78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69` |
+| `fr-de.tzf` | fr, de | 37,013,290 | TZF5 | `18d414e8063fc51930fde88790432d1072043f8a23962c494371471d3cdbb4dc` |
+| `he.tzf` | he | 42,249,722 | TZF7 | `5e31c234cc34fa53237b0064ddf077f2d82379948b7897390817b63c9e6e02bf` |
+| `hi-mr-ur.tzf` | hi, hi-Deva, mr, mr-Deva, ur | 42,916,681 | TZF6 | `8b936c34c4aa1857425c016e5e304db87419129d3509835fd539ade5ddd4a133` |
+| `id-ms.tzf` | id, ms | 37,020,915 | TZF4 | `6cf71c6dff66da4e56b82cba4aa1b2042674cd3da3ba599e84e9fdf9b3533b3b` |
+| `ja.tzf` | ja, ja-Hira, ja-Kana | 43,302,166 | TZF7 | `a26b9d0a81371d26fd8bb53feff6488051496d9843da86a74f5838dc560b6da8` |
+| `kk-ky.tzf` | kk, ky | 42,249,396 | TZF7 | `2dce9c0f3a86b492bede03780d778683b8dc8382beffb61c634d0449a6e02354` |
+| `ko.tzf` | ko | 42,241,406 | TZF7 | `e35c44fd5da9f41daed7a7a2f18ef5cf3c00946a828de698258a28dce367dc4b` |
+| `my.tzf` | my | 40,117,529 | TZF7 | `98a6517d220300f8fe9ff2a40b54097a0157149f2efbdf3bc453377b4c65ea09` |
+| `nl-sv-no-da-is-af.tzf` | nl, sv, no-Bokmål, no-Nynorsk, da, is, af | 42,774,575 | TZF7 | `e1e95c3cee91f2c3f812ef772588260b91312858924b791976af831baa1604be` |
+| `pl-cs-sk.tzf` | pl, cs, sk | 39,697,123 | TZF6 | `85fe86f3c4dd21c290d8e564def1b3c0b45c92590a39f17baf3205d16189ca84` |
+| `silero_vad.onnx` | — (VAD, required) | 2,204,103 | — | `f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31` |
+| `th-lo.tzf` | th, lo | 41,183,271 | TZF7 | `2d80ed75a6ac3e7e7bf7a584f8ec3c879e82f100e5d0a5559147623e1764a42e` |
+| `tinylid.bin` | — (language ID, built in) | 4,438,743 | — | `866dcbc28e0c02df2ef06bed564d0b94ccb7c680baa835fcc3f06ab01e7c123b` |
+| `tinypar.tpar` | — (paragraph model, not used by Mumli) | 809,036 | — | `0a1d94dd4580a67ba3a38946ff66681e2640bf02e411604410a12b6103896ac9` |
+| `tr-az.tzf` | tr, az | 37,020,527 | TZF4 | `7026d94521e77c9a85daa14a24a5b255cb27fce9455de2bb4d1c92a3ff2cd3e6` |
+| `uz.tzf` | en, uz-Latn, uz-Latin-Russian, uz-Cyrl | 39,151,265 | TZF3 | `1d792a998e99f902e9fb5222efcbf9c0672bcd933f7b547f796dc5e29586058a` |
+| `vi.tzf` | vi | 41,179,177 | TZF7 | `6c4f2ad58ad6444bae8c636c98d0ed6ef8305f266bac5769d948dcb366ade31f` |
+| `zh.tzf` | zh-Hans, zh-Hant | 49,852,403 | TZF6 | `77e634e6b16298862169df056b9f279dc9d4fd13f982eccc4f690c86a35e1bdd` |
 
-Every pack was verified by loading it into the engine built from this repo's
-pinned revision; all five report `chunk_ms=320` and the expected language lists.
-
-Upstream `dkaraush/tinyasr` also publishes newer packs (`ar`, `fr-de`, `id-ms`,
-`zh`, and refreshed `en-fa` / `en-ru-uk`), including **TZF7** Arabic. The pinned
-engine supports these and Silero VAD v5/v6; `docs/download_models.py` only
-queries Telegram and does not fetch models from GitHub.
-
-Each older Telegram pack in the table contains **English** as its first
-language. Newer upstream packs can be monolingual or omit English entirely:
-the current Arabic TZF7 pack has Arabic plus dialects, not an English decoder.
-
-Local builds bundle upstream's newer `tinylid.bin` (4,438,743 bytes, 60 classes
-including `ar`, `en`, and `other`), distinct from the older Telegram detector in
-the table. The keyboard service uses it only for requested multilingual
-switching; it does not combine separate ASR packs into a code-switching model.
-See [keyboard dictation](KEYBOARD_DICTATION.md).
+Language codes are read from each pack's header. Packs can be monolingual or omit
+English; the Arabic TZF7 pack has Arabic plus dialects and no English decoder.
+`tinylid.bin` (60 classes including `ar`, `en` and `other`) is built into the app;
+the keyboard uses it only for requested multilingual switching and does not
+combine separate packs into a code-switching model. See
+[keyboard dictation](KEYBOARD_DICTATION.md).
 
 ### Container: TZF
 
@@ -115,7 +121,7 @@ load.
 
 ### Why "en" is first in older packs
 
-The older multilingual Telegram packs begin with a **shared English block**, so
+The older multilingual packs begin with a **shared English block**, so
 an input has a path to English text. That is why their within-pack competition
 can readily land on `en`, and why the app pins a language by default. This does
 not apply to upstream packs such as Arabic TZF7, which has no English decoder.

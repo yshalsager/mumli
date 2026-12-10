@@ -63,10 +63,8 @@ English and Arabic UI are available through Android 13+ **Settings → System �
 |---|---|
 | [`docs/IDEA.md`](docs/IDEA.md) | The idea, the architecture, and the design decisions behind it |
 | [`docs/MODELS.md`](docs/MODELS.md) | Engine and pack reference: sizes, SHA-256, TZF container, architecture |
-| [`docs/AGENT_GUIDE.md`](docs/AGENT_GUIDE.md) | Checklist to reproduce all of this on a future Telegram version |
 | [`docs/LIVE_VERIFICATION.md`](docs/LIVE_VERIFICATION.md) | Local verification of streaming mode, and how to tell silence from a language mismatch |
 | [`docs/ACCESSIBILITY.md`](docs/ACCESSIBILITY.md) | TalkBack improvements, Android guidance, automated guards and manual acceptance checks |
-| [`docs/download_models.py`](docs/download_models.py) | Fetch the packs from Telegram over MTProto |
 
 ## How it works
 
@@ -109,18 +107,11 @@ CI checks host regressions, Rust/JNI, small Android Lint and owned-emulator smok
 
 ## Getting the models
 
-A `small` install needs an ASR `*.tzf` pack and `silero_vad.onnx`. The detector is built in; do not import `tinylid.bin`. Model files from [Mumli releases](https://github.com/yshalsager/mumli/releases/latest) are independent of Mumli's app versions; the downloader below fetches the Telegram catalogue.
+A `small` install needs an ASR `*.tzf` pack and `silero_vad.onnx`. The detector is built in; do not import `tinylid.bin`. Model files from [Mumli releases](https://github.com/yshalsager/mumli/releases/latest) are independent of Mumli's app versions.
 
-To fetch them yourself, with your own Telegram account:
-
-```bash
-export TG_API_ID=12345 TG_API_HASH=...      # https://my.telegram.org
-python3 docs/download_models.py --list                       # catalogue + sizes
-python3 docs/download_models.py --lang en,fa,uz,km,es        # download
-python3 docs/download_models.py --lang tinylid,silero-vad    # VAD + language ID
-```
-
-Verify against the SHA-256 values in [`docs/MODELS.md`](docs/MODELS.md).
+Or take them from upstream's [`models/`](https://github.com/dkaraush/tinyasr/tree/main/models)
+folder (gunzip the `.tzf.gz`). Sizes and SHA-256 values for the pinned revision are
+in [`docs/MODELS.md`](docs/MODELS.md).
 
 ## Crash recovery
 
@@ -137,7 +128,7 @@ See [the audit fix/check list](docs/AUDIT_FIXES.md) for all 18 fixes, regression
 `android` · `speech-recognition` · `speech-to-text` · `asr` · `stt` ·
 `offline` · `on-device` · `privacy` · `no-internet` · `transcription` ·
 `dictation` · `voice-typing` · `zipformer` · `rnnt` · `tdt` · `silero-vad` ·
-`rust` · `jni` · `arm64` · `recognition-service` · `telegram-tinyasr`
+`rust` · `jni` · `arm64` · `recognition-service`
 
 ## Legal
 
@@ -154,7 +145,7 @@ anyone who receives a build is entitled to the corresponding source.
   [YODAS v3](https://huggingface.co/datasets/espnet/yodas3) (ESPnet,
   [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)).
 * **VAD** — [Silero VAD](https://github.com/snakers4/silero-vad), MIT.
-* No Telegram code ships in the app. See [`NOTICE`](NOTICE).
+* See [`NOTICE`](NOTICE) for all third-party components.
 
 ## Contributing
 
