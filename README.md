@@ -62,7 +62,6 @@ English and Arabic UI are available through Android 13+ **Settings → System �
 | Document | What's in it |
 |---|---|
 | [`docs/IDEA.md`](docs/IDEA.md) | The idea, the architecture, and the design decisions behind it |
-| [`docs/FORENSIC.md`](docs/FORENSIC.md) | How Telegram's on-device transcription was reverse-engineered, step by step |
 | [`docs/MODELS.md`](docs/MODELS.md) | Engine and pack reference: sizes, SHA-256, TZF container, architecture |
 | [`docs/AGENT_GUIDE.md`](docs/AGENT_GUIDE.md) | Checklist to reproduce all of this on a future Telegram version |
 | [`docs/LIVE_VERIFICATION.md`](docs/LIVE_VERIFICATION.md) | Local verification of streaming mode, and how to tell silence from a language mismatch |
@@ -89,11 +88,6 @@ share → content:// ───────────────────�
 * **One resident pack** (~30–40 MB), freed before the next load.
 * **Big-core pinning** and the engine's own worker threads, as its header
   recommends (~1.5×).
-
-> **Not Telegram's binary.** Reusing `libtmessages.so` cannot work: its
-> `JNI_OnLoad` resolves method IDs on Telegram's own Java classes and aborts the
-> process in any other app. The cause, the evidence, and the fix are in
-> [`docs/FORENSIC.md`](docs/FORENSIC.md) §6.
 
 ## Build from source
 

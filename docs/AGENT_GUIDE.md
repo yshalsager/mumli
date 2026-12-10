@@ -98,7 +98,7 @@ close to the old one.
 ## Step 6 — parse a pack before loading it
 
 ```python
-# see docs/FORENSIC.md §5 for the field order
+# the TZF container layout is in docs/MODELS.md
 b = open("en-fa.tzf","rb").read()
 magic, gen = b[:4], b[3:4]
 # settings, text (TZF3+), tensors, pieces

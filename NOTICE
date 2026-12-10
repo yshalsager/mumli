@@ -39,13 +39,3 @@
 Mumli itself, its UI and its Java/JNI glue: Copyright (C) 2026 Mumli
 contributors, GPL-3.0-or-later. The combined work is distributed under
 GPL-3.0; see LICENSE.
-
-The old approach — loading Telegram's monolithic libtmessages.49.so — was
-dropped: its JNI_OnLoad resolves methods on Telegram's own Java classes
-(org/telegram/messenger/AnimatedFileDrawableStream and others), which any app
-that does not ship them cannot satisfy. The JNI lookup then fails fatally the
-moment the library is loaded, which is exactly what "crash while transcribing"
-was: the process died in System.loadLibrary, before a single byte of a model
-was parsed. See docs/FORENSIC.md.
-
-The app code (dev.tinyasr.app) is provided as-is for personal experimentation.

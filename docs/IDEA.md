@@ -28,8 +28,6 @@ The engine underneath (`tinyasr`) is its own open project, so the honest route i
 to build it from source and write a small bridge. That is what this repo does —
 and it is why the app no longer contains a single line of Telegram code.
 
-See [`FORENSIC.md`](FORENSIC.md) for how that was established, and
-[`AGENT_GUIDE.md`](AGENT_GUIDE.md) to redo it on a new Telegram version.
 
 ## The moving parts
 
