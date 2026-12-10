@@ -87,7 +87,7 @@ public final class ModelCatalog {
                 } else {
                     throw new IOException("unknown legacy language set");
                 }
-                if (code == null || code.length() > 64 || !code.matches("[A-Za-z]{2,3}([_-][A-Za-z0-9]{1,16})*")) {
+                if (code == null || code.length() > 64 || !code.matches("[A-Za-z]{2,3}([_-][\\p{L}\\p{N}]{1,16})*")) {
                     throw new IOException("invalid model language");
                 }
                 languages.add(code);
