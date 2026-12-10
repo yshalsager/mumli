@@ -22,6 +22,14 @@ if [ ! -f "$root/third_party/tinylid/LICENSE" ]; then
     exit 1
 fi
 
+grep -q "versionName \"$VERSION\"" app/build.gradle \
+    || { echo "Release blocked: app/build.gradle versionName is not $VERSION." >&2; exit 1; }
+
+if [ -z "${SIGNING_KEYSTORE:-}" ] && [ "${ALLOW_DEBUG_SIGNED:-0}" != 1 ]; then
+    echo "Release blocked: set SIGNING_KEYSTORE (or ALLOW_DEBUG_SIGNED=1 for a throwaway build)." >&2
+    exit 1
+fi
+
 build_tools="${ANDROID_HOME:?ANDROID_HOME is not set}/build-tools/36.1.0"
 assets="$root/release/assets-$VERSION"
 mkdir -p "$assets"
