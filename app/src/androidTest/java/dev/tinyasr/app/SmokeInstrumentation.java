@@ -615,7 +615,8 @@ public final class SmokeInstrumentation extends Instrumentation {
                 check(percentage.getImportantForAccessibility() == android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO,
                         "percentage duplicates the accessible progress bar");
                 android.view.accessibility.AccessibilityNodeInfo node = bar.createAccessibilityNodeInfo();
-                check(node.getRangeInfo() != null && node.getRangeInfo().getCurrent() == 64, "progress range not exposed to TalkBack");
+                // The platform ProgressBar exposes a range to TalkBack only from API 24.
+                if (android.os.Build.VERSION.SDK_INT >= 24) check(node.getRangeInfo() != null && node.getRangeInfo().getCurrent() == 64, "progress range not exposed to TalkBack");
                 file.stage = FileTask.Stage.DONE; file.percent = 100; file.finished = true;
                 file.result = new Transcriber.Result("file completed after resize", "en", 1, 2); file.meta = "File";
                 file.changed.run();
