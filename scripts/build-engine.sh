@@ -6,7 +6,7 @@
 # Gradle builds through CMake).
 set -euo pipefail
 
-REV="bfa610543c0dbd6aade7ef7a186986462ea380e7"
+REV="d3834d1ef2eaee087522bed93b2a01e93cf98518"
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 src="$root/build/tinyasr"

@@ -18,7 +18,7 @@ Sizes, hashes, architecture, and exactly what each file is.
 | Chunk | 320 ms (16 encoder frames x 20 ms); streaming text is always greedy |
 | Full-context | beam search, default width 4; used by the silence-aware re-decode and by whole-file mode |
 | Threading | the bigger steps split over N threads, **bit-identical for any N** |
-| Pinned revision | `bfa610543c0dbd6aade7ef7a186986462ea380e7` |
+| Pinned revision | `d3834d1ef2eaee087522bed93b2a01e93cf98518` |
 | C ABI | `include/tinyasr.h`, enabled with `--features c-api` |
 | Android artifacts | `aarch64-linux-android` static lib → `app/src/main/cpp/prebuilt/arm64-v8a/libtinyasr.a` (27 MB) |
 

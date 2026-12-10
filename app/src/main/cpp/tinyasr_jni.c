@@ -249,7 +249,7 @@ Java_dev_tinyasr_app_TinyAsr_nativeSessionNew(JNIEnv *env, jclass clazz, jlong m
     char *l = dup_utf(env, langs);
     char *s = dup_utf(env, startLang);
     tinyasr_session *session = tinyasr_session_new((const tinyasr_models *)(intptr_t)m,
-                                                   l, s, NULL, (uint32_t)beam);
+                                                   l, s, NULL, (uint32_t)beam, 0);
     free(l);
     free(s);
     return (jlong)(intptr_t)session;
