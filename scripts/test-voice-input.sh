@@ -22,6 +22,23 @@ printf '%s\n' 'package android.os; public class PersistableBundle { public boole
 printf '%s\n' 'package android.content; public class ClipDescription { public android.os.PersistableBundle extras; public void setExtras(android.os.PersistableBundle value){extras=value;} }' > "$tmp/android/content/ClipDescription.java"
 printf '%s\n' 'package android.content; public class ClipData { public CharSequence text; public ClipDescription description=new ClipDescription(); public static ClipData newPlainText(CharSequence label,CharSequence value){ClipData c=new ClipData();c.text=value.toString();return c;} public ClipDescription getDescription(){return description;} }' > "$tmp/android/content/ClipData.java"
 printf '%s\n' 'package android.content; public class ClipboardManager { public boolean fail; public ClipData clip; public void setPrimaryClip(ClipData value){if(fail)throw new IllegalStateException("clipboard rejected");clip=value;} }' > "$tmp/android/content/ClipboardManager.java"
+# R.jar's fields are all 0 (non-final resource ids), so every key id would match the first
+# branch. Provide an R with the build's real, distinct ids; it shadows R.jar at runtime.
+python3 - "$root/app/build/intermediates/runtime_symbol_list/smallDebug/processSmallDebugResources/R.txt" > "$tmp/dev/tinyasr/app/R.java" <<'PY'
+import collections, sys
+types = collections.defaultdict(list)
+for line in open(sys.argv[1]):
+    parts = line.split()
+    if parts[0] == "int":
+        types[parts[1]].append((parts[2], parts[3]))
+print("package dev.tinyasr.app; public final class R {")
+for kind, names in types.items():
+    print(f" public static final class {kind} {{")
+    for name, value in names:
+        print(f"  public static int {name} = {value};")
+    print(" }")
+print("}")
+PY
 # Compile the test against the real Android signatures; the stand-ins are runtime-only.
 javac -cp "$cp" -d "$tmp/test" "$root/tests/VoiceInputTest.java"
 javac -d "$tmp/fakes" $(find "$tmp" -name '*.java')
