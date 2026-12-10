@@ -91,7 +91,8 @@
         <b>Share audio</b> — send an audio file to Mumli from any app.\n
         <b>Phone speech engine</b> — select Mumli in Settings → System → Languages → Speech, and every app that dictates uses it offline.\n\n
         Audio and text never leave this device. Models live in the app\'s private folder and survive updates.\n\n
-        Free software (GPL-3.0-or-later). Engine and models: tinyasr by dkaraush, trained mainly on YODAS v3 (CC BY 3.0). Voice detection: Silero VAD (MIT).
+        Free software (GPL-3.0-or-later). Engine and models: tinyasr by dkaraush, trained mainly on YODAS v3 (CC BY 3.0). Voice detection: Silero VAD (MIT).\n
+        Source code: github.com/yshalsager/mumli
     </string>
     <string name="stt_hint">Choose Mumli in the list. Being installed is not enough — it has to be selected.</string>
     <string name="stt_manual">Open Settings → System → Languages → Speech and choose Mumli</string>

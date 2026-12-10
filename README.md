@@ -6,7 +6,7 @@
 
 Captions while you speak · transcribe audio files · offline dictation provider and voice-only keyboard
 
-[![build](https://github.com/ampl0/tinyasr/actions/workflows/build.yml/badge.svg)](https://github.com/ampl0/tinyasr/actions/workflows/build.yml)
+[![build](https://github.com/yshalsager/mumli/actions/workflows/build.yml/badge.svg)](https://github.com/yshalsager/mumli/actions/workflows/build.yml)
 ![platform](https://img.shields.io/badge/platform-Android%2023%2B%20arm64-3ddc84)
 ![engine](https://img.shields.io/badge/engine-tinyasr%20(Zipformer%20RNN--T)-b45)
 ![license](https://img.shields.io/badge/engine%20license-GPL--3.0-blue)
@@ -115,7 +115,7 @@ CI checks host regressions, Rust/JNI, small Android Lint and owned-emulator smok
 
 ## Getting the models
 
-A `small` install needs an ASR `*.tzf` pack and `silero_vad.onnx`. The detector is built in; do not import `tinylid.bin`. Model files from [upstream TinyASR releases](https://github.com/ampl0/tinyasr/releases/latest) are independent of Mumli's app versions; the downloader below fetches the Telegram catalogue.
+A `small` install needs an ASR `*.tzf` pack and `silero_vad.onnx`. The detector is built in; do not import `tinylid.bin`. Model files from [Mumli releases](https://github.com/yshalsager/mumli/releases/latest) are independent of Mumli's app versions; the downloader below fetches the Telegram catalogue.
 
 To fetch them yourself, with your own Telegram account:
 
