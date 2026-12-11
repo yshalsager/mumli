@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds both APKs, signs them, and uploads a GitHub release with the app and
+# Builds both APKs and the Play .aab, signs them, and uploads a GitHub release with the app and
 # the model packs attached.
 #
 # Needs: ANDROID_HOME (SDK 36, build-tools 36.1.0, NDK 27, CMake 3.22.1),
@@ -41,7 +41,7 @@ echo "==> layouts"
 scripts/check-layout.sh
 
 echo "==> apks"
-./gradlew assembleRelease --no-daemon -Dorg.gradle.workers.max=2
+./gradlew assembleRelease bundleFullRelease --no-daemon -Dorg.gradle.workers.max=2
 
 sign() {
     local unsigned="$1" name="$2"
@@ -67,6 +67,16 @@ sign() {
 
 sign app/build/outputs/apk/small/release/app-small-release.apk mumli-small.apk
 sign app/build/outputs/apk/full/release/app-full-release.apk mumli-full.apk
+
+# Play upload bundle (full flavor only), signed with the same key as the upload key.
+if [ -n "${SIGNING_KEYSTORE:-}" ]; then
+    aab="$assets/mumli-full.aab"
+    cp app/build/outputs/bundle/fullRelease/app-full-release.aab "$aab"
+    jarsigner -sigalg SHA256withRSA -digestalg SHA-256 \
+        -keystore "$SIGNING_KEYSTORE" -storepass:env SIGNING_PASSWORD -keypass:env SIGNING_KEY_PASSWORD \
+        "$aab" "$SIGNING_KEY_ALIAS" >/dev/null
+    jarsigner -verify "$aab" | head -1
+fi
 
 echo "==> model packs"
 cp app/src/full/assets/models/ar.tzf "$assets/"
