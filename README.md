@@ -16,16 +16,14 @@ Captions while you speak · transcribe audio files · offline dictation provider
 
 ---
 
-## Development builds
+## Download
 
-Mumli has not shipped to production. Development starts at **1.0 / versionCode 1** with application ID `com.yshalsager.mumli` (`.small` for the small build). Earlier TinyASR/versioned APKs were experiments, not a Mumli upgrade or migration contract.
+Signed APKs are on the [latest release](https://github.com/yshalsager/mumli/releases/latest). Application ID `com.yshalsager.mumli` (`.small` for the small build); versioning starts at **1.0**. Earlier TinyASR experiments are not an upgrade or migration path.
 
 | Build | Models |
 |---|---|
 | `mumli-small.apk` | detector bundled; import ASR packs and VAD yourself |
 | `mumli-full.apk` | `ar` + `en-ru-uk` + VAD bundled |
-
-Local experimental builds only: publication remains blocked until tinylid runtime licensing is clarified. No production download is advertised.
 
 *Android 6.0+ (API 23), **arm64-v8a**.* Install, grant the microphone when asked,
 and either use the bundled packs (`full`) or tap **Import models** (`small`) and
@@ -50,12 +48,58 @@ English and Arabic UI are available through Android 13+ **Settings → System �
 
 ## Screenshots
 
-<!-- Add files to docs/screenshots/ and uncomment:
-<p align="center">
-  <img src="docs/screenshots/main.png" width="30%" alt="main screen" />
-  <img src="docs/screenshots/live.png" width="30%" alt="live captions" />
-</p>
--->
+<table>
+  <thead>
+    <tr>
+      <th align="left">English</th>
+      <th align="left">Arabic (RTL)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>
+        <div><strong>Transcript</strong></div>
+        <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01_transcript.png" alt="Transcript (EN)" width="300" />
+      </td>
+      <td>
+        <div><strong>Transcript</strong> (النص المفرَّغ)</div>
+        <img src="fastlane/metadata/android/ar/images/phoneScreenshots/01_transcript.png" alt="Transcript (AR)" width="300" />
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <div><strong>Dark mode</strong></div>
+        <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02_dark.png" alt="Dark mode (EN)" width="300" />
+      </td>
+      <td>
+        <div><strong>Dark mode</strong> (الوضع الداكن)</div>
+        <img src="fastlane/metadata/android/ar/images/phoneScreenshots/02_dark.png" alt="Dark mode (AR)" width="300" />
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <div><strong>Menu</strong></div>
+        <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/03_menu.png" alt="Menu (EN)" width="300" />
+      </td>
+      <td>
+        <div><strong>Menu</strong> (القائمة)</div>
+        <img src="fastlane/metadata/android/ar/images/phoneScreenshots/03_menu.png" alt="Menu (AR)" width="300" />
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <div><strong>Voice keyboard</strong></div>
+        <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/04_keyboard.png" alt="Voice keyboard (EN)" width="300" />
+      </td>
+      <td>
+        <div><strong>Voice keyboard</strong> (لوحة المفاتيح الصوتية)</div>
+        <img src="fastlane/metadata/android/ar/images/phoneScreenshots/04_keyboard.png" alt="Voice keyboard (AR)" width="300" />
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+The transcript above was produced on the device from a synthetic (eSpeak) Arabic sample; real speech results will differ.
 
 ## Documentation
 
