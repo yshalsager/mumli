@@ -61,7 +61,7 @@ This exercises the same app shrink/keep rules as delivery, with x86 native code 
 
 Local optimized release APKs use the existing debug signing configuration, preserving private-update compatibility. Install the core APK as an update; do not uninstall or clear data. Release APKs are non-debuggable; this does not change model storage or permission ownership.
 
-No dependency upgrade, AGP 9 migration, native math changes, ABI expansion or detector recompression was needed. Tinylid licensing remains unresolved: private experimental builds only, no uploads/publication. No phone installation was performed. `spare` still did not resolve, so optimized platform tests are compiled, not executed; phone/OEM behavior and the full minified runtime remain to be tested.
+No dependency upgrade, AGP 9 migration, native math changes, ABI expansion or detector recompression was needed. (Historical note: tinylid is now GPL-3 licensed upstream; see NOTICE.) No phone installation was performed. `spare` still did not resolve, so optimized platform tests are compiled, not executed; phone/OEM behavior and the full minified runtime remain to be tested.
 
 Keep the matching `mapping.txt` with each artifact for dependency stack traces (`app/build/outputs/mapping/smallRelease/`). App class/member names remain readable.
 

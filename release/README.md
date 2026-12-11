@@ -1,6 +1,6 @@
 # Mumli release assets
 
-Mumli has not shipped to production. Versioning starts at **1.0 / code 1**. Earlier TinyASR experiments are not an upgrade or migration contract.
+Mumli 1.0 (code 1) is the first public release; versioning starts there. Earlier TinyASR experiments are not an upgrade or migration contract.
 
 Releases are cut by CI: bump `versionName`/`versionCode` in `app/build.gradle`, commit, then push a matching tag (`git tag v1.0 && git push origin v1.0`). The `release` workflow builds the engine and both APKs, signs them with the keystore stored in the repository secrets (`SIGNING_KEYSTORE_BASE64`, `SIGNING_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`) and publishes the files below. `release/make-release.sh <version>` is what it runs; it refuses to publish without a keystore (`ALLOW_DEBUG_SIGNED=1` allows a throwaway debug-signed build) or when the version does not match `app/build.gradle`. The keystore is the app's update identity: keep an offline backup, because a lost key means users cannot update.
 
