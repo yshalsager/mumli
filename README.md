@@ -193,6 +193,10 @@ anyone who receives a build is entitled to the corresponding source.
 * **VAD** — [Silero VAD](https://github.com/snakers4/silero-vad), MIT.
 * See [`NOTICE`](NOTICE) for all third-party components.
 
+## Privacy
+
+No data leaves the device; see [`PRIVACY.md`](PRIVACY.md).
+
 ## Contributing
 
 Issues and PRs welcome — especially reports from real devices (model, Android
