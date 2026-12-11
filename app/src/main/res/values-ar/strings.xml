@@ -150,4 +150,6 @@
     <string name="models_empty_hint">استورد حزمة نموذج لبدء التفريغ.</string>
     <string name="close">إغلاق</string>
     <string name="auto_detect">تلقائي (كشف اللغة)</string>
+    <string name="vad_ok">كشف الكلام جاهز</string>
+    <string name="vad_missing">كشف الكلام غير موجود</string>
 </resources>

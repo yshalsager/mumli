@@ -184,7 +184,7 @@ public final class ModelStore {
             }
             sb.append(f.getName()).append(' ').append(String.format(Locale.US, "%.1f MB", f.length() / 1048576.0));
         }
-        sb.append(" · VAD ").append(hasVad(context) ? "ok" : "missing");
+        sb.append(" · ").append(context.getString(hasVad(context) ? R.string.vad_ok : R.string.vad_missing));
         return sb.toString();
     }
 

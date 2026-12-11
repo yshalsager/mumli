@@ -151,4 +151,6 @@
     <string name="models_empty_hint">Import a model pack to start transcribing.</string>
     <string name="close">Close</string>
     <string name="auto_detect">auto (detect)</string>
+    <string name="vad_ok">VAD ready</string>
+    <string name="vad_missing">VAD missing</string>
 </resources>
