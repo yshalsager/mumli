@@ -1,0 +1,36 @@
+# Draft fdroiddata recipe (copy to metadata/com.yshalsager.mumli.yml in a fdroiddata MR).
+# Not yet run through `fdroid build`: verify the srclib/toolchain lines there.
+Categories:
+  - Multimedia
+  - System
+License: GPL-3.0-or-later
+AuthorName: yshalsager
+WebSite: https://github.com/yshalsager/mumli
+SourceCode: https://github.com/yshalsager/mumli
+IssueTracker: https://github.com/yshalsager/mumli/issues
+
+AutoName: Mumli
+
+RepoType: git
+Repo: https://github.com/yshalsager/mumli.git
+
+Builds:
+  - versionName: '1.0'
+    versionCode: 1
+    commit: v1.0
+    subdir: app
+    sudo:
+      - apt-get update
+      - apt-get install -y cargo rustc rustup
+    init: rustup target add aarch64-linux-android
+    # The Rust engine has no crates.io dependencies; the only download is the pinned
+    # upstream git revision that supplies the model packs (see scripts/build-engine.sh).
+    prebuild: ../scripts/build-engine.sh
+    gradle:
+      - full
+    ndk: r27
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: '1.0'
+CurrentVersionCode: 1
