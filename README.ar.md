@@ -1,0 +1,45 @@
+<div dir="rtl" align="right">
+
+# مُملي (Mumli)
+
+**تعرّف على الكلام دون إنترنت على أندرويد — بلا حساب، بلا شبكة، ولا يُرفع شيء.**
+
+تفريغ صوتي فوري · تفريغ ملفات صوتية · إملاء ولوحة مفاتيح صوتية تعمل دون إنترنت
+
+[English](README.md)
+
+## التنزيل
+
+الملفات الموقّعة (APK) في [أحدث إصدار](https://github.com/yshalsager/mumli/releases/latest).
+
+| النسخة | النماذج |
+|---|---|
+| `mumli-small.apk` | تتضمن كاشف اللغة فقط؛ استورد نماذج التعرّف وكشف الكلام (VAD) بنفسك |
+| `mumli-full.apk` | تتضمن العربية والإنجليزية (و‏ru/uk) وكشف الكلام |
+
+يتطلب أندرويد 6.0 فأعلى ومعالج **arm64-v8a**. بعد التثبيت امنح إذن الميكروفون.
+
+## المزايا
+
+- **ملف صوتي:** أي ملف يفكّه الهاتف (m4a، mp3، ogg، wav، flac…).
+- **تسجيل:** سجّل ملاحظة ثم فرّغها.
+- **تفريغ مباشر:** تظهر الكلمات أثناء حديثك.
+- **المشاركة إلى مُملي:** شارك ملفًا صوتيًا من أي تطبيق ليُفرَّغ فورًا.
+- **لوحة مفاتيح صوتية:** فعّل «إدخال مُملي الصوتي» واختر العربية أو الإنجليزية أو تلقائي.
+- **الخصوصية:** لا يطلب التطبيق إذن `INTERNET`، والتعرّف يتم على الجهاز.
+- **نتائج قابلة للنقل:** انسخ النص أو احفظه `.txt` أو شاركه.
+
+## لقطات الشاشة
+
+<img src="fastlane/metadata/android/ar/images/phoneScreenshots/01_transcript.png" width="240" /> <img src="fastlane/metadata/android/ar/images/phoneScreenshots/02_dark.png" width="240" /> <img src="fastlane/metadata/android/ar/images/phoneScreenshots/04_keyboard.png" width="240" />
+
+النص في اللقطة ناتج عن عيّنة عربية مُصنَّعة (eSpeak)، وستختلف النتائج مع الكلام الحقيقي.
+
+## التراخيص
+
+مُملي مرخّص بموجب **GPL-3.0-or-later** (انظر [`LICENSE`](LICENSE)). المحرّك والنماذج من
+[`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr)، وكاشف اللغة من
+[`dkaraush/tinylid`](https://github.com/dkaraush/tinylid)، وبيانات التدريب YODAS v3 (CC BY 3.0)،
+وكشف الكلام Silero VAD (MIT). التفاصيل في [`NOTICE`](NOTICE). للبناء من المصدر وبقية التوثيق راجع [README.md](README.md).
+
+</div>

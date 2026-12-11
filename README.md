@@ -12,6 +12,8 @@ Captions while you speak · transcribe audio files · offline dictation provider
 ![license](https://img.shields.io/badge/engine%20license-GPL--3.0-blue)
 ![offline](https://img.shields.io/badge/network-none-critical)
 
+[العربية](README.ar.md)
+
 </div>
 
 ---
@@ -146,8 +148,8 @@ export ANDROID_HOME=/path/to/android-sdk
 
 `small` ships the engine and small language detector, but no ASR packs
 (`com.yshalsager.mumli.small`, so it installs alongside `full`); `full` also bundles
-`ar`, `en-ru-uk` and `silero_vad.onnx`. Optimized small builds are about 6.1 MiB, including the current Material UI. Check `NOTICE` before redistributing: the separately vendored tinylid runtime has no declared license.
-CI checks host regressions, Rust/JNI, small Android Lint and owned-emulator smoke tests on API 23/36, including a 16 KiB image, stereo decoding, the bundled detector, model-write preservation, IME declaration and foreground microphone lifecycle. Normal/small builds remain arm64; `-PtestX86` and `TINYASR_TEST_X86_64=1` are only for emulator tests. Emulator tests target the optimized release variant. Release uses R8/resource shrinking; a small app-only keep rule preserves JNI names and the state used by instrumentation. The detector stays exact and uncompressed. Local optimized APKs use the development signing certificate; publishing is still license-gated. No compatibility or model migration from TinyASR experiment packages is promised. Engine builds compile the checked-in vendored sources (including local patches); updating the upstream vendor is a separate, explicit change.
+`ar`, `en-ru-uk` and `silero_vad.onnx`. Optimized small builds are about 6.1 MiB, including the current Material UI.
+CI checks host regressions, Rust/JNI, small Android Lint and owned-emulator smoke tests on API 23/36, including a 16 KiB image, stereo decoding, the bundled detector, model-write preservation, IME declaration and foreground microphone lifecycle. Normal/small builds remain arm64; `-PtestX86` and `TINYASR_TEST_X86_64=1` are only for emulator tests. Emulator tests target the optimized release variant. Release uses R8/resource shrinking; a small app-only keep rule preserves JNI names and the state used by instrumentation. The detector stays exact and uncompressed. Local optimized APKs use the development signing certificate; releases are signed by CI. No compatibility or model migration from TinyASR experiment packages is promised. Engine builds compile the checked-in vendored sources (including local patches); updating the upstream vendor is a separate, explicit change.
 
 ## Getting the models
 
