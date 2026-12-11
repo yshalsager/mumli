@@ -1,0 +1,3 @@
+Voice keyboard: the preview now follows the newest dictated words instead of hiding them after three lines.
+Arabic: model status line is now translated.
+Play bundle (.aab) added to the release.
