@@ -75,6 +75,13 @@ public class VoiceInputService extends InputMethodService {
         copy.setOnClickListener(v -> copyPreview());
         status = view.findViewById(R.id.imeStatus);
         preview = view.findViewById(R.id.imePreview);
+        // Keep the newest words visible as dictation grows; older lines stay reachable by scrolling.
+        preview.setMovementMethod(new android.text.method.ScrollingMovementMethod());
+        preview.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(android.text.Editable s) { preview.post(() -> preview.bringPointIntoView(preview.length())); }
+        });
         language.setItems(Arrays.asList(getResources().getStringArray(R.array.voice_languages)));
         language.setSelection(Math.max(0, Math.min(2, getSharedPreferences("tinyasr", MODE_PRIVATE).getInt("ime_language", 0))));
         start.setOnClickListener(v -> { if (active == null) begin(); else if (listening) finishListening(); });
