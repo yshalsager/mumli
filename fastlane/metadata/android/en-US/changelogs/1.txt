@@ -1,0 +1,6 @@
+First public release.
+
+- Transcribe files, record, and live captions
+- Offline voice keyboard and system speech recognizer
+- Arabic and English models bundled in the full build
+- Material 3 interface with dark mode and Arabic (RTL)

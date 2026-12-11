@@ -1,0 +1,20 @@
+Mumli turns speech into text entirely on your phone. No account, no internet access, nothing uploaded.
+
+<b>What it does</b>
+• Transcribe an audio file (m4a, mp3, ogg, wav, flac and more), or share one to Mumli from any app
+• Record a note and transcribe it
+• Live captions while you speak
+• A voice keyboard: tap Start, speak, and the text is typed into any app
+• Works as the phone's speech recognizer, so other apps can dictate offline
+
+<b>Private by design</b>
+• The only permission it asks for is the microphone
+• Audio and text never leave the device
+
+<b>Arabic and English</b>
+• The full build bundles Arabic (with regional dialects) and English models
+• The small build lets you import the model packs you want
+• Arabic interface with right-to-left layout, Material 3 design, dark mode
+
+<b>Free software</b>
+Mumli is GPL-3.0 licensed. The recognizer is tinyasr by dkaraush. Source code: https://github.com/yshalsager/mumli
