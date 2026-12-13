@@ -29,6 +29,13 @@ public class VoiceInputService extends InputMethodService {
     private Dropdown language;
     private Button start, cancel, copy, backspace, space, enter, more, setup;
     private TextView status, preview;
+    private boolean repeated;
+    private final Runnable repeatDelete = new Runnable() {
+        @Override public void run() {
+            repeated = true; edit(R.id.imeBackspace);
+            if (backspace.isPressed() && backspace.isEnabled()) main.postDelayed(this, 50);
+        }
+    };
     private SpeechRecognizer recognizer;
     private Binding active;
     private long editorEpoch;
@@ -71,7 +78,17 @@ public class VoiceInputService extends InputMethodService {
         enter = view.findViewById(R.id.imeEnter);
         more = view.findViewById(R.id.imeMore);
         setup = view.findViewById(R.id.imeSetup);
-        for (Button key : new Button[]{backspace, space, enter}) key.setOnClickListener(v -> edit(v.getId()));
+        for (Button key : new Button[]{backspace, space, enter}) key.setOnClickListener(v -> {
+            if (v == backspace && repeated) { repeated = false; return; } // the hold already deleted
+            edit(v.getId());
+        });
+        // Holding Backspace repeats; plain taps and TalkBack activation still go through onClick.
+        backspace.setOnTouchListener((v, event) -> {
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN) { repeated = false; main.postDelayed(repeatDelete, 400); }
+            else if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) main.removeCallbacks(repeatDelete);
+            return false;
+        });
         copy.setOnClickListener(v -> copyPreview());
         status = view.findViewById(R.id.imeStatus);
         preview = view.findViewById(R.id.imePreview);
@@ -126,7 +143,7 @@ public class VoiceInputService extends InputMethodService {
 
     @Override public void onFinishInputView(boolean finishingInput) { abort(); super.onFinishInputView(finishingInput); }
     @Override public void onFinishInput() { abort(); editorEpoch++; super.onFinishInput(); }
-    @Override public void onWindowHidden() { abort(); super.onWindowHidden(); }
+    @Override public void onWindowHidden() { main.removeCallbacks(repeatDelete); abort(); super.onWindowHidden(); }
     @Override public void onDestroy() { abort(); super.onDestroy(); }
     @Override public void onUpdateSelection(int oldStart, int oldEnd, int newStart, int newEnd, int candidatesStart, int candidatesEnd) {
         super.onUpdateSelection(oldStart, oldEnd, newStart, newEnd, candidatesStart, candidatesEnd);
