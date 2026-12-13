@@ -1,0 +1,1 @@
+Voice keyboard: holding Backspace now deletes repeatedly.
