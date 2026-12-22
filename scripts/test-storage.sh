@@ -17,6 +17,7 @@ public class Context {
  public File getExternalFilesDir(String s){return root;}
  public ContentResolver getContentResolver(){return new ContentResolver();}
  public AssetManager getAssets(){return new AssetManager(assets);}
+ public String getString(int id){return "string#"+id;}
 }
 JAVA
 cat > "$tmp/src/android/content/ContentResolver.java" <<'JAVA'
@@ -65,6 +66,7 @@ package dev.tinyasr.app; class TinyAsr {
  static boolean nativeValidateModel(String p,boolean vad){validations++;return valid;}
 }
 JAVA
+printf '%s\n' 'package dev.tinyasr.app; final class R {static final class string {static final int vad_ok=1, vad_missing=2;}}' > "$tmp/src/dev/tinyasr/app/R.java"
 printf '%s\n' 'package dev.tinyasr.app; class NativeWatch {static java.util.concurrent.ExecutorService io=java.util.concurrent.Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r);t.setDaemon(true);return t;});static long begin(String s){return 1;}static void end(long n){}}' > "$tmp/src/dev/tinyasr/app/NativeWatch.java"
 printf '%s\n' 'package dev.tinyasr.app; class Prefs {static final java.util.concurrent.atomic.AtomicInteger changes=new java.util.concurrent.atomic.AtomicInteger();Prefs(android.content.Context c){}void modelsChanged(){changes.incrementAndGet();}}' > "$tmp/src/dev/tinyasr/app/Prefs.java"
 printf '%s\n' 'package androidx.core.content; public class FileProvider {public static android.net.Uri getUriForFile(android.content.Context c,String a,java.io.File f){throw new UnsupportedOperationException("Provider tested on Android");}}' > "$tmp/src/androidx/core/content/FileProvider.java"
