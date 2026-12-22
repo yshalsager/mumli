@@ -58,9 +58,12 @@ public final class Transcriber {
         if (fh == 0) throw new IOException("the engine rejected language '" + lang + "'");
         StringBuilder text = new StringBuilder();
         long[] samples = {0}, runMs = {0};
+        int[] last = {-1};
+        // The tail after finish counts only the engine's share, which can trail the decoder's 99%: never step back.
+        Progress shown = (decoding, percent) -> { if (percent >= last[0]) { last[0] = percent; report(progress, decoding, percent); } };
         try {
             // Decoding and recognition interleave, so the decoder's share of the file is the overall progress.
-            decode(audio, cancel, (decoding, percent) -> report(progress, false, Math.min(99, percent)), (pcm, n) -> {
+            decode(audio, cancel, (decoding, percent) -> shown.update(false, Math.min(99, percent)), (pcm, n) -> {
                 long start = System.currentTimeMillis();
                 samples[0] += n;
                 TinyAsr.nativeFilePush(fh, pcm, n);
@@ -70,7 +73,7 @@ public final class Transcriber {
             if (samples[0] == 0) throw new IOException("could not decode " + audio.getName());
             long start = System.currentTimeMillis();
             TinyAsr.nativeFileFinish(fh);
-            drain(fh, text, cancel, progress);
+            drain(fh, text, cancel, shown);
             runMs[0] += System.currentTimeMillis() - start;
             report(progress, false, 100);
             return new Result(text.toString(), TinyAsr.nativeFileLang(fh), System.currentTimeMillis() - t0 - runMs[0], runMs[0]);
