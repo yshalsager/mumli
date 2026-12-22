@@ -18,13 +18,10 @@
    repository. The "small" flavor ships no ASR packs: import them yourself.
    Both flavors include its small tinylid.bin language-detector model.
 
-3. The tinylid runtime, vendored from https://github.com/dkaraush/tinylid
-   revision 3aa39d3ffd3fd25c15be35de1fbc8c2646fef238 (GPL-3, LICENSE added
-   upstream 2026-12-07; the text is kept in third_party/tinylid/LICENSE).
-   One local patch: stricter header validation in src/lib.rs (rejects zero
-   layer/dimension/language counts). The upstream file is the plain GPL-3
-   text, so treat the combined app as GPL-3.0 and re-check upstream's wording
-   on "or later" before relying on it.
+3. The tinylid language detector is part of tinyasr since upstream merged it
+   (same repository and license; vendored with it in third_party/tinyasr at
+   revision b96f6cd1c8d98f86b74098f58cad70a89b64b7c6). One local patch: stricter detector header
+   validation in src/lid/mod.rs (rejects zero layer/dimension/language counts).
 
 4. Training data and VAD credit.
    The model packs were trained primarily on YODAS v3 (ESPnet,

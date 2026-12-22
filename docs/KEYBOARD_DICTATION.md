@@ -160,13 +160,6 @@ dimensions. Android stand-ins do not replace an actual WM Keyboard test.
 
 ## Source and redistribution
 
-- tinyasr: `d3834d1ef2eaee087522bed93b2a01e93cf98518`.
-- tinylid runtime: `dc720ee2289ff0cbf5959a888294be1b928ac072`, with local
-  validation rejecting zero-width/empty model dimensions.
+- tinyasr (including the tinylid detector): `b96f6cd1c8d98f86b74098f58cad70a89b64b7c6`, with local
+  validation rejecting zero-width/empty detector dimensions.
 - Detector model: the file shipped by the pinned tinyasr revision.
-
-**Local experimental build only:** the separate tinylid repository currently
-has no declared license. Clarify permission before redistributing this build;
-see `NOTICE`. Release publishing is blocked and CI APK uploads are disabled
-until that is resolved. Gradle requires the staged detector asset rather than
-silently building an APK without it. Nothing was uploaded or published.

@@ -18,7 +18,7 @@ Sizes, hashes, architecture, and exactly what each file is.
 | Chunk | 320 ms (16 encoder frames x 20 ms); streaming text is always greedy |
 | Full-context | beam search, default width 4; used by the silence-aware re-decode and by whole-file mode |
 | Threading | the bigger steps split over N threads, **bit-identical for any N** |
-| Pinned revision | `d3834d1ef2eaee087522bed93b2a01e93cf98518` |
+| Pinned revision | `b96f6cd1c8d98f86b74098f58cad70a89b64b7c6` |
 | C ABI | `include/tinyasr.h`, enabled with `--features c-api` |
 | Android artifacts | `aarch64-linux-android` static lib → `app/src/main/cpp/prebuilt/arm64-v8a/libtinyasr.a` (27 MB) |
 
@@ -49,7 +49,7 @@ characters).
 
 ## The model packs
 
-Packs come from upstream's [`models/`](https://github.com/dkaraush/tinyasr/tree/d3834d1ef2eaee087522bed93b2a01e93cf98518/models)
+Packs come from upstream's [`models/`](https://github.com/dkaraush/tinyasr/tree/b96f6cd1c8d98f86b74098f58cad70a89b64b7c6/models)
 folder at the pinned revision (GPL-3.0-or-later, gzip-compressed there; sizes
 below are **uncompressed**). `scripts/build-engine.sh` unpacks the ones the
 `full` flavor bundles; the rest can be imported in the app. The engine reads
@@ -76,7 +76,7 @@ ones Mumli bundles.
 | `pl-cs-sk.tzf` | pl, cs, sk | 39,697,123 | TZF6 | `85fe86f3c4dd21c290d8e564def1b3c0b45c92590a39f17baf3205d16189ca84` |
 | `silero_vad.onnx` | — (VAD, required) | 2,204,103 | — | `f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31` |
 | `th-lo.tzf` | th, lo | 41,183,271 | TZF7 | `2d80ed75a6ac3e7e7bf7a584f8ec3c879e82f100e5d0a5559147623e1764a42e` |
-| `tinylid.bin` | — (language ID, built in) | 4,438,743 | — | `866dcbc28e0c02df2ef06bed564d0b94ccb7c680baa835fcc3f06ab01e7c123b` |
+| `tinylid.bin` | — (language ID, built in) | 4,443,098 | — | `fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc` |
 | `tinypar.tpar` | — (paragraph model, not used by Mumli) | 809,036 | — | `0a1d94dd4580a67ba3a38946ff66681e2640bf02e411604410a12b6103896ac9` |
 | `tr-az.tzf` | tr, az | 37,020,527 | TZF4 | `7026d94521e77c9a85daa14a24a5b255cb27fce9455de2bb4d1c92a3ff2cd3e6` |
 | `uz.tzf` | en, uz-Latn, uz-Latin-Russian, uz-Cyrl | 39,151,265 | TZF3 | `1d792a998e99f902e9fb5222efcbf9c0672bcd933f7b547f796dc5e29586058a` |
@@ -85,7 +85,7 @@ ones Mumli bundles.
 
 Language codes are read from each pack's header. Packs can be monolingual or omit
 English; the Arabic TZF7 pack has Arabic plus dialects and no English decoder.
-`tinylid.bin` (60 classes including `ar`, `en` and `other`) is built into the app;
+`tinylid.bin` (79 classes including `ar`, `en` and `other`) is built into the app;
 the keyboard uses it only for requested multilingual switching and does not
 combine separate packs into a code-switching model. See
 [keyboard dictation](KEYBOARD_DICTATION.md).

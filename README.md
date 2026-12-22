@@ -165,7 +165,7 @@ A native crash cannot be caught in Java. A process-scoped marker covers model va
 
 **Copy log** includes Java-visible native model-load errors. **Remove models** clears recognition models, not saved recordings. Models import through bounded (256 MiB expanded), validated staging files and atomic replacement; Full defaults never replace an existing nonempty import just because its size differs.
 
-Activity capture is foreground-only: leaving or rotating the screen stops it; returning never starts the microphone automatically. Recordings are kept privately until a nonempty transcript has been saved successfully. Failed/interrupted recordings appear under **Saved recordings**, with retry, audio export and confirmed deletion. Sharing creates an independent temporary cache copy (best-effort 24-hour lifetime; Android can reclaim cache earlier). Failed or unfinished text saves appear under **Pending text exports** for retry or confirmed deletion. Audio intake is bounded to 256 MiB. File decoding streams into at most 30 minutes of 16 kHz mono samples. File copy, decode and transcription survive screen recreation during resizing, with actual decode/recognition percentages and indeterminate setup phases. Leaving the foreground still cancels file work. An already-running native call must return before cancellation can free its resources.
+Activity capture is foreground-only: leaving or rotating the screen stops it; returning never starts the microphone automatically. Recordings are kept privately until a nonempty transcript has been saved successfully. Failed/interrupted recordings appear under **Saved recordings**, with retry, audio export and confirmed deletion. Sharing creates an independent temporary cache copy (best-effort 24-hour lifetime; Android can reclaim cache earlier). Failed or unfinished text saves appear under **Pending text exports** for retry or confirmed deletion. Audio intake is bounded to 256 MiB. Files of any length are decoded and streamed into the engine in 1-second chunks, so memory stays small and constant; in-app recordings stop at 30 minutes. File copy, decode and transcription survive screen recreation during resizing, with actual decode/recognition percentages and indeterminate setup phases. Leaving the foreground still cancels file work. An already-running native call must return before cancellation can free its resources.
 
 See [the audit fix/check list](docs/AUDIT_FIXES.md) for all 18 fixes, regression commands, performance measurements and remaining device-test limits. The [Android 2.5 follow-up](docs/ANDROID_2_5.md) covers SDK 36 and voice input. The [2.6 audit follow-up](docs/AUDIT_2_6.md) covers all nine later fixes, export retry/cleanup, shared model-job ownership, tests and remaining device limits. [APK optimization](docs/APK_SIZE.md) records a historical pre-production experiment, not a Mumli release.
 
@@ -179,14 +179,14 @@ See [the audit fix/check list](docs/AUDIT_FIXES.md) for all 18 fixes, regression
 ## Legal
 
 Mumli is licensed under **GPL-3.0-or-later** — see [`LICENSE`](LICENSE). The
-combined app is GPL-3.0 because it links the engine and the language detector;
+combined app is GPL-3.0-or-later because it links the engine;
 anyone who receives a build is entitled to the corresponding source.
 
 * **Engine and models** — [`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr),
   **GPL-3.0-or-later**, including the model files. The prebuilt static library
   and the sources under `third_party/tinyasr/` are that work.
-* **Language detector** — [`dkaraush/tinylid`](https://github.com/dkaraush/tinylid),
-  **GPL-3**, vendored in `third_party/tinylid/`.
+* **Language detector** — tinylid, now part of tinyasr (same license),
+  vendored with it in `third_party/tinyasr/`.
 * **Training data** — the models were trained primarily on
   [YODAS v3](https://huggingface.co/datasets/espnet/yodas3) (ESPnet,
   [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)).

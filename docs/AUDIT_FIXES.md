@@ -39,7 +39,7 @@ scripts/test-native-watch.sh
 python3 scripts/test-recognition-service.py
 scripts/check-layout.sh
 nice -n 10 env CARGO_TARGET_DIR="$PWD/build/native-host" cargo test \
-  --manifest-path native/Cargo.toml --locked -j 2 -p tinyasr -p tinylid -p tinyasr-android
+  --manifest-path native/Cargo.toml --locked -j 2 -p tinyasr -p tinyasr-android
 nice -n 10 scripts/test-native-language.sh
 nice -n 10 env ANDROID_HOME="$HOME/Android/Sdk" ./gradlew \
   hostTestClasspath assembleSmallDebug lintSmallDebug assembleSmallDebugAndroidTest \
