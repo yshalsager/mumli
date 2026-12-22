@@ -96,8 +96,9 @@
     <string name="stt_hint">اختر مُملي من القائمة. التثبيت وحده لا يكفي — يجب اختياره.</string>
     <string name="stt_manual">افتح الإعدادات ← النظام ← اللغات ← الكلام ثم اختر مُملي</string>
     <string name="saved_recordings">التسجيلات المحفوظة</string>
-    <string name="no_saved_recordings">لا توجد تسجيلات بانتظار التفريغ</string>
-    <string name="retry_transcription">إعادة التفريغ</string>
+    <string name="no_saved_recordings">لا توجد تسجيلات محفوظة</string>
+    <string name="retry_transcription">تفريغ</string>
+    <string name="save_audio">حفظ ملف الصوت</string>
     <string name="share_audio">مشاركة الصوت</string>
     <string name="delete_recording">حذف هذا التسجيل المحفوظ؟</string>
     <string name="work_cancelled">أُلغيت المعالجة عند مغادرة التطبيق للشاشة. التسجيلات المحفوظة باقية.</string>
@@ -108,7 +109,7 @@
     <string name="export_snapshot_missing">لقطة التصدير غير متاحة. اضغط «حفظ» مرة أخرى.</string>
     <string name="result_unsaved">النص في الذاكرة فقط: فشل الحفظ. انسخه أو صدّره قبل إغلاق التطبيق أو بدء مهمة أخرى.</string>
     <string name="capture_stopping">جارٍ الإيقاف والحفظ…</string>
-    <string name="recording_retained">حُفظ الصوت بشكل خاص. افتح «التسجيلات المحفوظة» للتفريغ أو التصدير.</string>
+    <string name="recording_retained">حُفظ الصوت بشكل خاص. افتح «التسجيلات المحفوظة» لتفريغه أو حفظه أو مشاركته.</string>
     <string name="invalid_audio_share">لم يرسل هذا التطبيق ملفًا صوتيًا صالحًا.</string>
     <string name="voice_ime_name">مُملي للإدخال الصوتي</string>
     <string name="voice_enable">تفعيل لوحة المفاتيح الصوتية / الميكروفون</string>

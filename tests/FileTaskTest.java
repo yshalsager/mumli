@@ -49,7 +49,8 @@ public class FileTaskTest {
         held.finish.countDown(); await(() -> task.finished);
         assert !task.busy() && task.percent == 100 && task.error == null;
         assert "new transcript".equals(task.result.text) && "new transcript".equals(Prefs.text);
-        assert !original.exists() && replacement.get() > 1 : "reattached view missed completion";
+        assert original.exists() : "a transcribed recording must stay in Saved recordings";
+        assert replacement.get() > 1 : "reattached view missed completion";
         task.consume(); assert task.job == null && !task.finished && task.result == null;
 
         Prefs.text = "older saved transcript";
@@ -77,8 +78,13 @@ public class FileTaskTest {
         Transcriber.Cancellation waitingJob = task.job;
         task.changed = () -> { if (!task.drainingLive && task.pending != null) task.start(new File(app.getFilesDir(), "en.tzf"), "en"); };
         task.drainingLive = false; task.emit(); finish(drain); await(() -> task.finished);
-        assert task.job == waitingJob && Transcriber.calls == beforeDrain + 1 && !delayed.exists();
+        assert task.job == waitingJob && Transcriber.calls == beforeDrain + 1 && delayed.exists(); // recordings are kept
         task.changed = null; task.consume();
+
+        File shared = audio(app, true);
+        finish(start(task, app, shared)); await(() -> task.finished);
+        assert task.error == null && !shared.exists() : "a transcribed temporary copy must be deleted";
+        task.consume();
 
         Prefs.saveOk = false;
         File unsaved = audio(app, false);
@@ -95,7 +101,7 @@ public class FileTaskTest {
         finish(old); await(() -> task.percent == 41);
         assert task.job == newJob && !newJob.cancelled && task.result == null && !task.finished;
         finish(next); await(() -> task.finished);
-        assert task.error == null && cancelled.exists() && !newer.exists();
+        assert task.error == null && cancelled.exists() && newer.exists();
 
         class HeldInput extends ByteArrayInputStream {
             final CountDownLatch reading = new CountDownLatch(1), release = new CountDownLatch(1);

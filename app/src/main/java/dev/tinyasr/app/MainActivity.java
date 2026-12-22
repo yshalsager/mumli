@@ -92,7 +92,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private long engineOwner, shownLiveVersion;
     private File pendingAudio, languagePack;
     private int languageRequest, micAction;
-    private String restorePack, restoreLanguage, pendingSave;
+    private String restorePack, restoreLanguage, pendingSave, pendingAudioSave;
 
     private final androidx.activity.result.ActivityResultLauncher<Intent> pickResult = registerForActivityResult(
             new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
@@ -103,6 +103,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private final androidx.activity.result.ActivityResultLauncher<Intent> saveResult = registerForActivityResult(
             new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
             result -> handleDocumentResult(REQ_SAVE, result.getResultCode(), result.getData()));
+    private final androidx.activity.result.ActivityResultLauncher<String> saveAudio = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.CreateDocument("audio/wav"), uri -> {
+                String source = pendingAudioSave; pendingAudioSave = null;
+                if (uri != null && source != null) saveRecording(new File(source), uri);
+            });
     private final androidx.activity.result.ActivityResultLauncher<String> micPermission = registerForActivityResult(
             new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(), granted -> {
                 if (!visible) return;
@@ -135,6 +140,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             restorePack = savedInstanceState.getString("selected_pack");
             restoreLanguage = savedInstanceState.getString("selected_language");
             pendingSave = savedInstanceState.getString("pending_save");
+            pendingAudioSave = savedInstanceState.getString("pending_audio_save");
             pendingSaveDisposable = savedInstanceState.getBoolean("pending_save_disposable", false);
             micAction = savedInstanceState.getInt("mic_action", REQ_MIC_SETUP);
             if (savedInstanceState.getBoolean("capture_interrupted")) toast(R.string.capture_interrupted);
@@ -359,14 +365,43 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 + " · " + (files[i].length() / 1024) + " KB";
         Sheet.show(this, getString(R.string.saved_recordings), names, index -> {
             File file = files[index];
-            Sheet.show(this, names[index], new String[]{getString(R.string.retry_transcription), getString(R.string.share_audio), getString(R.string.remove)}, action -> {
+            Sheet.show(this, names[index], new String[]{getString(R.string.retry_transcription), getString(R.string.save_audio),
+                    getString(R.string.share_audio), getString(R.string.remove)}, action -> {
                 if (action == 0) transcribe(file);
-                else if (action == 1) shareRecording(file);
+                else if (action == 1) {
+                    pendingAudioSave = file.getAbsolutePath();
+                    saveAudio.launch(new java.text.SimpleDateFormat("'mumli-'yyyy-MM-dd-HHmm'.wav'", java.util.Locale.US)
+                            .format(new java.util.Date(file.lastModified())));
+                }
+                else if (action == 2) shareRecording(file);
                 else new MaterialAlertDialogBuilder(this)
                         .setMessage(R.string.delete_recording).setNegativeButton(android.R.string.cancel, null)
                         .setPositiveButton(R.string.remove, (confirm, which) -> {
                             if (!file.delete()) fail("could not remove recording");
                         }).show();
+            });
+        });
+    }
+
+    /** Copies a kept recording to a file the user picked; the private copy stays. */
+    private void saveRecording(File source, Uri destination) {
+        setBusy(true, getString(R.string.save_audio));
+        io.execute(() -> {
+            String failure = null;
+            try {
+                WavRecorder.recover(source);
+                try (java.io.InputStream in = new java.io.FileInputStream(source);
+                     java.io.OutputStream out = getContentResolver().openOutputStream(destination)) {
+                    if (out == null) throw new java.io.IOException("cannot open the chosen file");
+                    byte[] buffer = new byte[65536]; int count;
+                    while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                }
+            } catch (Exception error) { failure = messageOf(error); }
+            String error = failure;
+            ui.post(() -> {
+                if (isDestroyed()) return;
+                setBusy(false, null);
+                if (error != null) fail(error); else toast(R.string.saved);
             });
         });
     }
@@ -1122,6 +1157,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         state.putString("selected_pack", selected == null ? restorePack : selected.getAbsolutePath());
         state.putString("selected_language", languageForState(selected));
         state.putString("pending_save", pendingSave);
+        state.putString("pending_audio_save", pendingAudioSave);
         state.putBoolean("pending_save_disposable", pendingSaveDisposable);
         state.putInt("mic_action", micAction);
         state.putBoolean("capture_interrupted", captureInterrupted || recorder.isRecording() || recordPending || live || liveStopping);

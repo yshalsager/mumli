@@ -93,7 +93,8 @@ public final class FileTask extends AndroidViewModel {
             completed[0] = value; metadata[0] = description;
             if (!value.text.trim().isEmpty()) {
                 if (!prefs.saveResult(value.text, description)) throw new IOException("could not save transcript; audio was kept");
-                audio.delete();
+                // Recordings stay in Saved recordings so they can be saved as a file; temporary copies go.
+                if (!audio.getParentFile().equals(new File(app.getFilesDir(), "recordings"))) audio.delete();
             }
             prefs.clearCrashState();
         }, failure -> {
