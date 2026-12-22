@@ -290,20 +290,32 @@ Java_dev_tinyasr_app_TinyAsr_nativeSessionFree(JNIEnv *env, jclass clazz, jlong 
     tinyasr_session_free((tinyasr_session *)(intptr_t)s);
 }
 
-/* ---- whole file --------------------------------------------------------- */
+/* ---- recorded file (streamed in, full-context pass) -------------------- */
 
 JNIEXPORT jlong JNICALL
-Java_dev_tinyasr_app_TinyAsr_nativeFileNew(JNIEnv *env, jclass clazz, jlong m,
-                                           jfloatArray pcm, jint n, jstring langs, jint beam) {
+Java_dev_tinyasr_app_TinyAsr_nativeFileNew(JNIEnv *env, jclass clazz, jlong m, jstring langs, jint beam) {
     (void)clazz;
-    if (m == 0 || pcm == NULL || n <= 0) return 0;
-    jfloat *p = (*env)->GetFloatArrayElements(env, pcm, NULL);
-    if (p == NULL) return 0;
+    if (m == 0) return 0;
     char *l = dup_utf(env, langs);
-    tinyasr_file *f = tinyasr_file_new((const tinyasr_models *)(intptr_t)m, p, (size_t)n, l, (uint32_t)beam);
+    tinyasr_file *f = tinyasr_file_new((const tinyasr_models *)(intptr_t)m, l, (uint32_t)beam);
     free(l);
-    (*env)->ReleaseFloatArrayElements(env, pcm, p, JNI_ABORT);
     return (jlong)(intptr_t)f;
+}
+
+JNIEXPORT void JNICALL
+Java_dev_tinyasr_app_TinyAsr_nativeFilePush(JNIEnv *env, jclass clazz, jlong f, jfloatArray pcm, jint n) {
+    (void)clazz;
+    if (f == 0 || pcm == NULL || n <= 0 || n > (*env)->GetArrayLength(env, pcm)) return;
+    jfloat *p = (*env)->GetFloatArrayElements(env, pcm, NULL);
+    if (p == NULL) return;
+    tinyasr_file_push((tinyasr_file *)(intptr_t)f, p, (size_t)n); /* copies what it keeps */
+    (*env)->ReleaseFloatArrayElements(env, pcm, p, JNI_ABORT);
+}
+
+JNIEXPORT void JNICALL
+Java_dev_tinyasr_app_TinyAsr_nativeFileFinish(JNIEnv *env, jclass clazz, jlong f) {
+    (void)env; (void)clazz;
+    tinyasr_file_finish((tinyasr_file *)(intptr_t)f);
 }
 
 JNIEXPORT jstring JNICALL

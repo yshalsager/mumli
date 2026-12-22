@@ -99,6 +99,14 @@ public final class AudioDecodeTest {
         }
         try { Transcriber.decode(longWav); throw new AssertionError("duration limit missing"); }
         catch (IOException expected) { assert expected.getMessage().contains("30 minutes"); }
+        // transcribe() path: the same >30 min file streams through in whole chunks with nothing lost.
+        long[] streamed = {0, 0};
+        Transcriber.decode(longWav, new Transcriber.Cancellation(), null, (pcm, n) -> {
+            assert n == Transcriber.CHUNK || streamed[1] == 0 : "short chunk before the end";
+            if (n != Transcriber.CHUNK) streamed[1] = 1;
+            streamed[0] += n;
+        });
+        assert streamed[0] == 1801L * 16000 : streamed[0];
         File truncated = wav(dir, 16000, 1, 16, 1, new byte[8]);
         try (RandomAccessFile f = new RandomAccessFile(truncated, "rw")) { f.setLength(45); }
         try { Transcriber.decode(truncated); throw new AssertionError("truncated WAV accepted"); }
@@ -106,6 +114,6 @@ public final class AudioDecodeTest {
         Transcriber.Cancellation cancel = new Transcriber.Cancellation(); cancel.cancelled = true;
         try { Transcriber.decode(truncated, cancel); throw new AssertionError("cancel ignored"); }
         catch (InterruptedIOException expected) { }
-        System.out.println("Streaming PCM/stereo/float/resampling, WAV bounds, early duration and cancellation passed");
+        System.out.println("Streaming PCM/stereo/float/resampling, WAV bounds, early duration, chunked streaming and cancellation passed");
     }
 }

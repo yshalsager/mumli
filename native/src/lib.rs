@@ -1,6 +1,5 @@
-// Link both upstream C APIs into one static library and one Rust runtime.
+// tinyasr (with its tinylid language ID) as one static library and one Rust runtime.
 pub use tinyasr::*;
-pub use tinylid as language_id;
 
 /// Validate a complete staged file without requiring its companion model.
 /// # Safety

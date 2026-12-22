@@ -17,11 +17,6 @@ TAG="v$VERSION"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-if [ ! -f "$root/third_party/tinylid/LICENSE" ]; then
-    echo "Release blocked: clarify tinylid runtime redistribution rights first (see NOTICE)." >&2
-    exit 1
-fi
-
 grep -q "versionName \"$VERSION\"" app/build.gradle \
     || { echo "Release blocked: app/build.gradle versionName is not $VERSION." >&2; exit 1; }
 

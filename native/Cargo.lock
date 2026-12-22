@@ -11,9 +11,4 @@ name = "tinyasr-android"
 version = "0.1.0"
 dependencies = [
  "tinyasr",
- "tinylid",
 ]
-
-[[package]]
-name = "tinylid"
-version = "0.1.0"

@@ -15,7 +15,7 @@ if [ -z "$java_home" ]; then
     java_home="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
 fi
 cc -shared -fPIC -O2 -I"$out" -I"$java_home/include" -I"$java_home/include/linux" \
-    -I"$root/third_party/tinyasr/include" -I"$root/third_party/tinylid/include" \
+    -I"$root/third_party/tinyasr/include" \
     "$root/app/src/main/cpp/tinyasr_jni.c" "$CARGO_TARGET_DIR/release/libtinyasr_android.a" \
     -lpthread -ldl -lm -o "$out/libtinyasr_jni.so"
 printf '%s\n' 'package android.content.res; public class AssetManager {}' > "$out/android/content/res/AssetManager.java"

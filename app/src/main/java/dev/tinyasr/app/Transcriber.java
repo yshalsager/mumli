@@ -13,10 +13,16 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
 
-/** Decodes bounded 16 kHz mono audio, then runs the full-context native pass. */
+/** Decodes 16 kHz mono audio and streams it through the engine's full-context file pass. */
 public final class Transcriber {
     private static final int RATE = 16000;
+    /** Whole-file decode() limit (also the recorder's limit); transcribe() streams any length instead. */
     static final int MAX_SAMPLES = 30 * 60 * RATE;
+    /** transcribe() pushes decoded audio to the engine in chunks of this many samples. */
+    static final int CHUNK = RATE;
+
+    /** Receives each decoded chunk; the array is reused afterwards. */
+    interface Sink { void accept(float[] pcm, int n) throws Exception; }
 
     public static final class Cancellation {
         public volatile boolean cancelled;
@@ -47,32 +53,43 @@ public final class Transcriber {
     public static Result transcribe(long models, File audio, String lang, Cancellation cancel, Progress progress) throws Exception {
         cancel.check();
         long t0 = System.currentTimeMillis();
-        float[] pcm = decode(audio, cancel, progress);
-        long t1 = System.currentTimeMillis();
-        if (pcm.length == 0) throw new IOException("could not decode " + audio.getName());
-        cancel.check();
         TinyAsr.nativePinFast();
-        report(progress, false, -1); // The full-file VAD setup has no fractional native progress yet.
-        long fh = TinyAsr.nativeFileNew(models, pcm, pcm.length, lang, 0);
+        long fh = TinyAsr.nativeFileNew(models, lang, 0);
         if (fh == 0) throw new IOException("the engine rejected language '" + lang + "'");
         StringBuilder text = new StringBuilder();
+        long[] samples = {0}, runMs = {0};
         try {
-            report(progress, false, 0);
-            while (true) {
-                cancel.check();
-                String chunk = TinyAsr.nativeFileNext(fh);
-                cancel.check();
-                if (chunk == null) break;
-                appendChunk(text, chunk);
-                float fraction = TinyAsr.nativeFileProgress(fh);
-                if (!Float.isNaN(fraction) && !Float.isInfinite(fraction) && fraction >= 0) report(progress, false, Math.min(99, (int) (fraction * 100)));
-            }
-            cancel.check();
+            // Decoding and recognition interleave, so the decoder's share of the file is the overall progress.
+            decode(audio, cancel, (decoding, percent) -> report(progress, false, Math.min(99, percent)), (pcm, n) -> {
+                long start = System.currentTimeMillis();
+                samples[0] += n;
+                TinyAsr.nativeFilePush(fh, pcm, n);
+                drain(fh, text, cancel, null);
+                runMs[0] += System.currentTimeMillis() - start;
+            });
+            if (samples[0] == 0) throw new IOException("could not decode " + audio.getName());
+            long start = System.currentTimeMillis();
+            TinyAsr.nativeFileFinish(fh);
+            drain(fh, text, cancel, progress);
+            runMs[0] += System.currentTimeMillis() - start;
             report(progress, false, 100);
-            return new Result(text.toString(), TinyAsr.nativeFileLang(fh), t1 - t0,
-                    System.currentTimeMillis() - t1);
+            return new Result(text.toString(), TinyAsr.nativeFileLang(fh), System.currentTimeMillis() - t0 - runMs[0], runMs[0]);
         } finally {
             TinyAsr.nativeFileFree(fh);
+        }
+    }
+
+    /** Appends every piece the engine has ready; with progress, also reports its share of the pushed audio. */
+    private static void drain(long fh, StringBuilder text, Cancellation cancel, Progress progress) throws Exception {
+        while (true) {
+            cancel.check();
+            String chunk = TinyAsr.nativeFileNext(fh);
+            cancel.check();
+            if (chunk == null) return;
+            appendChunk(text, chunk);
+            if (progress == null) continue;
+            float fraction = TinyAsr.nativeFileProgress(fh);
+            if (!Float.isNaN(fraction) && !Float.isInfinite(fraction) && fraction >= 0) report(progress, false, Math.min(99, (int) (fraction * 100)));
         }
     }
 
@@ -93,19 +110,24 @@ public final class Transcriber {
     }
 
     static float[] decode(File audio, Cancellation cancel, Progress progress) throws Exception {
+        return decode(audio, cancel, progress, null);
+    }
+
+    /** With a sink, audio of any length streams through it in chunks and an empty array is returned. */
+    static float[] decode(File audio, Cancellation cancel, Progress progress, Sink sink) throws Exception {
         cancel.check();
         report(progress, true, -1);
         try (RandomAccessFile in = new RandomAccessFile(audio, "r")) {
-            if (in.length() >= 12 && in.readInt() == 0x52494646) return readWav(audio, in, cancel, progress);
+            if (in.length() >= 12 && in.readInt() == 0x52494646) return readWav(audio, in, cancel, progress, sink);
         }
-        return decodeWithPlatform(audio, cancel, progress);
+        return decodeWithPlatform(audio, cancel, progress, sink);
     }
 
     private static long uint32(RandomAccessFile in) throws IOException {
         return Integer.reverseBytes(in.readInt()) & 0xffffffffL;
     }
 
-    private static float[] readWav(File audio, RandomAccessFile in, Cancellation cancel, Progress progress) throws Exception {
+    private static float[] readWav(File audio, RandomAccessFile in, Cancellation cancel, Progress progress, Sink sink) throws Exception {
         in.seek(8);
         if (in.readInt() != 0x57415645) throw new IOException("not a WAVE file");
         int rate = 0, channels = 0, encoding = 0;
@@ -125,13 +147,14 @@ public final class Transcriber {
                 rate = (int) uint32(in);
                 in.skipBytes(6);
                 int bits = Short.reverseBytes(in.readShort()) & 0xffff;
-                if (format != 1 && format != 3) return decodeWithPlatform(audio, cancel, progress);
+                if (format != 1 && format != 3) return decodeWithPlatform(audio, cancel, progress, sink);
                 encoding = format == 3 && bits == 32 ? 4 : format == 1 && bits == 16 ? 2
                         : format == 1 && bits == 8 ? 3 : format == 1 && bits == 32 ? 22 : 0;
-                if (encoding == 0) return decodeWithPlatform(audio, cancel, progress);
+                if (encoding == 0) return decodeWithPlatform(audio, cancel, progress, sink);
             } else if (id == 0x64617461) {
                 if (rate == 0 || channels == 0) throw new IOException("WAV data precedes format");
                 PcmDecoder decoder = new PcmDecoder(rate, channels, encoding);
+                decoder.sink = sink;
                 if (bytes % decoder.frameBytes != 0) throw new IOException("partial WAV frame");
                 decoder.checkFrames(bytes / decoder.frameBytes);
                 byte[] block = new byte[16384];
@@ -154,7 +177,7 @@ public final class Transcriber {
         throw new IOException("WAV has no audio data");
     }
 
-    private static float[] decodeWithPlatform(File audio, Cancellation cancel, Progress progress) throws Exception {
+    private static float[] decodeWithPlatform(File audio, Cancellation cancel, Progress progress, Sink sink) throws Exception {
         MediaExtractor extractor = new MediaExtractor();
         try {
             extractor.setDataSource(audio.getAbsolutePath());
@@ -197,10 +220,10 @@ public final class Transcriber {
                     int index = codec.dequeueOutputBuffer(info, 10000);
                     if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         if (decoder != null) throw new IOException("audio format changed mid-stream");
-                        decoder = pcmDecoder(codec.getOutputFormat());
+                        decoder = pcmDecoder(codec.getOutputFormat(), sink);
                     } else if (index >= 0) {
                         try {
-                            if (decoder == null) decoder = pcmDecoder(codec.getOutputFormat());
+                            if (decoder == null) decoder = pcmDecoder(codec.getOutputFormat(), sink);
                             ByteBuffer out = codec.getOutputBuffer(index);
                             if (info.size > 0) {
                                 if (out == null) throw new IOException("missing codec output buffer");
@@ -230,18 +253,21 @@ public final class Transcriber {
         }
     }
 
-    private static PcmDecoder pcmDecoder(MediaFormat format) throws IOException {
-        return new PcmDecoder(format.getInteger(MediaFormat.KEY_SAMPLE_RATE),
+    private static PcmDecoder pcmDecoder(MediaFormat format, Sink sink) throws IOException {
+        PcmDecoder decoder = new PcmDecoder(format.getInteger(MediaFormat.KEY_SAMPLE_RATE),
                 format.getInteger(MediaFormat.KEY_CHANNEL_COUNT),
                 format.containsKey("pcm-encoding") ? format.getInteger("pcm-encoding") : 2);
+        decoder.sink = sink;
+        return decoder;
     }
 
-    /** Downmixes/resamples incrementally; only the bounded 16 kHz result grows. */
+    /** Downmixes/resamples incrementally; only the bounded 16 kHz result grows (with a sink: one chunk). */
     static final class PcmDecoder {
         final int rate, channels, encoding, frameBytes;
+        Sink sink; // null: keep the whole (≤30 min) result; else emit chunks of CHUNK samples
         private final byte[] pending;
         private int pendingBytes, length;
-        private long frames;
+        private long frames, emitted;
         private float previous;
         private float[] output = new float[16384];
 
@@ -256,12 +282,12 @@ public final class Transcriber {
         }
 
         void checkFrames(long count) throws IOException {
-            if (count * RATE > (long) MAX_SAMPLES * rate) {
+            if (sink == null && count * RATE > (long) MAX_SAMPLES * rate) {
                 throw new IOException("audio is longer than 30 minutes — split it first");
             }
         }
 
-        void write(ByteBuffer buffer) throws IOException {
+        void write(ByteBuffer buffer) throws Exception {
             buffer.order(ByteOrder.LITTLE_ENDIAN);
             checkFrames(frames + (pendingBytes + (long) buffer.remaining()) / frameBytes);
             if (pendingBytes > 0) {
@@ -277,7 +303,7 @@ public final class Transcriber {
             }
         }
 
-        private void frame(ByteBuffer buffer) throws IOException {
+        private void frame(ByteBuffer buffer) throws Exception {
             float sample = 0;
             for (int c = 0; c < channels; c++) {
                 float value = encoding == 2 ? buffer.getShort() / 32768f
@@ -286,24 +312,32 @@ public final class Transcriber {
                 if (Float.isNaN(value) || Float.isInfinite(value)) throw new IOException("non-finite audio sample");
                 sample += value / channels;
             }
-            while ((long) length * rate <= frames * RATE) {
-                double fraction = (double) length * rate / RATE - (frames - 1);
+            while ((emitted + length) * rate <= frames * RATE) {
+                double fraction = (double) (emitted + length) * rate / RATE - (frames - 1);
                 add(frames == 0 ? sample : (float) (previous + (sample - previous) * fraction));
             }
             previous = sample; frames++;
         }
 
-        private void add(float sample) throws IOException {
-            if (length == MAX_SAMPLES) throw new IOException("audio is longer than 30 minutes — split it first");
+        private void add(float sample) throws Exception {
+            if (sink != null && length == CHUNK) emit(length);
+            if (sink == null && length == MAX_SAMPLES) throw new IOException("audio is longer than 30 minutes — split it first");
             if (length == output.length) output = Arrays.copyOf(output, Math.min(MAX_SAMPLES, output.length * 2));
             output[length++] = sample;
         }
 
-        float[] finish() throws IOException {
+        private void emit(int n) throws Exception {
+            sink.accept(output, n);
+            length = 0; emitted += n;
+        }
+
+        float[] finish() throws Exception {
             if (pendingBytes != 0) throw new IOException("partial PCM frame");
-            int target = (int) (frames * RATE / rate);
-            while (length < target) add(previous);
-            return Arrays.copyOf(output, target);
+            long target = frames * RATE / rate;
+            while (emitted + length < target) add(previous);
+            if (sink == null) return Arrays.copyOf(output, (int) target);
+            if (length > 0) emit(length);
+            return new float[0];
         }
     }
 }

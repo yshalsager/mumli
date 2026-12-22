@@ -56,7 +56,7 @@ jobs:
           scripts/test-preferences.sh
           python3 scripts/test-recognition-service.py
           python3 -m unittest discover -s tests -p 'test_*.py'
-          cargo test --manifest-path native/Cargo.toml --locked -j 2 -p tinyasr -p tinylid -p tinyasr-android
+          cargo test --manifest-path native/Cargo.toml --locked -j 2 -p tinyasr -p tinyasr-android
           scripts/test-native-language.sh
 
       - name: Verify retained file task lifecycle and progress

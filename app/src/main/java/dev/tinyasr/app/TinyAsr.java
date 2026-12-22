@@ -57,16 +57,22 @@ public final class TinyAsr {
 
     public static native void nativeSessionFree(long session);
 
-    // --- whole file ---
+    // --- recorded file: push audio in chunks, drain nativeFileNext, then finish and drain again ---
 
-    public static native long nativeFileNew(long models, float[] pcm, int n, String langs, int beam);
+    public static native long nativeFileNew(long models, String langs, int beam);
 
-    /** Next piece of final words as a JSON array, or null at the end. */
+    /** Adds the first n samples of pcm (16 kHz mono); the engine keeps only a bounded window. */
+    public static native void nativeFilePush(long file, float[] pcm, int n);
+
+    /** No more audio: the remaining pieces become available from nativeFileNext. */
+    public static native void nativeFileFinish(long file);
+
+    /** Next piece of final words as a JSON array, or null when more audio is needed (or, after finish, at the end). */
     public static native String nativeFileNext(long file);
 
     public static native String nativeFileLang(long file);
 
-    /** Audio recognized so far, 0..1; query only on the file's native owner thread. */
+    /** Share of the audio pushed so far that is recognized, 0..1; query only on the file's native owner thread. */
     public static native float nativeFileProgress(long file);
 
     public static native void nativeFileFree(long file);

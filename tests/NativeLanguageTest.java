@@ -79,9 +79,14 @@ public final class NativeLanguageTest {
                 assert TinyAsr.nativeSessionFinish(session) != null;
                 TinyAsr.nativeSessionFree(session);
             }
-            long file = TinyAsr.nativeFileNew(model, new float[16000], 16000, pack[1], 0);
+            long file = TinyAsr.nativeFileNew(model, pack[1], 0);
             assert file != 0;
             try {
+                float[] second = new float[16000];
+                for (int n = 0; n < 3; n++) { TinyAsr.nativeFilePush(file, second, second.length); while (TinyAsr.nativeFileNext(file) != null) { } }
+                TinyAsr.nativeFilePush(file, second, second.length + 1); // out of bounds: ignored, not a crash
+                TinyAsr.nativeFileFinish(file);
+                while (TinyAsr.nativeFileNext(file) != null) { }
                 assert TinyAsr.nativeFileProgress(file) >= 0 && TinyAsr.nativeFileProgress(file) <= 1;
                 assert TinyAsr.nativeFileNext(file) == null;
             } finally { TinyAsr.nativeFileFree(file); }
