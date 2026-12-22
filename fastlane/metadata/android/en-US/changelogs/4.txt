@@ -1,0 +1,3 @@
+Audio files of any length: the 30-minute limit is gone.
+New engine: faster transcription and language detection, and much lower memory use.
+Updated language detector.
