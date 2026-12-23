@@ -1,0 +1,4 @@
+Recordings are saved as small Ogg Opus files, with a quality choice (Small, Standard, High).
+Recording keeps going with the screen off and has no length limit.
+Live captions while recording: with the screen on, the text is ready the moment you stop.
+Saved recordings show length and size, and play inside the app.
