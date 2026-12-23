@@ -49,7 +49,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ExecutorService capture = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final WavRecorder recorder = new WavRecorder();
+    private android.app.Dialog playerSheet; // closed when the screen goes away, which stops playback
     private final MicCapture mic = new MicCapture();
     private final List<File> packFiles = new ArrayList<>();
 
@@ -83,11 +83,17 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private boolean busy, requestedBusy;
     private boolean sharePending;
     private long liveWatch;
+    // Live captions while recording with the screen on; the full pass after Stop replaces them.
+    private volatile long previewSession, previewGeneration;
+    private long previewWatch;
+    private boolean previewOn;
+    /** The captions heard every chunk since the recording began, so they can stand in for the full pass. */
+    private volatile boolean previewComplete;
+    private final AtomicInteger previewQueued = new AtomicInteger();
     // UI projections; the ViewModel owns file I/O, native work and completion.
     private FileTask files;
     private Transcriber.Cancellation fileJob, shownFile;
     private volatile boolean visible;
-    private volatile boolean recordPending, recordStopping;
     private boolean languagesReady, vadReady, catalogReady, languageLoading;
     private long engineOwner, shownLiveVersion;
     private File pendingAudio, languagePack;
@@ -103,11 +109,14 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private final androidx.activity.result.ActivityResultLauncher<Intent> saveResult = registerForActivityResult(
             new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
             result -> handleDocumentResult(REQ_SAVE, result.getResultCode(), result.getData()));
-    private final androidx.activity.result.ActivityResultLauncher<String> saveAudio = registerForActivityResult(
-            new androidx.activity.result.contract.ActivityResultContracts.CreateDocument("audio/wav"), uri -> {
+    private final androidx.activity.result.ActivityResultLauncher<Intent> saveAudio = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(), result -> {
                 String source = pendingAudioSave; pendingAudioSave = null;
-                if (uri != null && source != null) saveRecording(new File(source), uri);
+                Uri uri = result.getData() == null ? null : result.getData().getData();
+                if (result.getResultCode() == RESULT_OK && uri != null && source != null) saveRecording(new File(source), uri);
             });
+    private final androidx.activity.result.ActivityResultLauncher<String> notificationPermission = registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(), granted -> startRecording());
     private final androidx.activity.result.ActivityResultLauncher<String> micPermission = registerForActivityResult(
             new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(), granted -> {
                 if (!visible) return;
@@ -141,6 +150,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             restoreLanguage = savedInstanceState.getString("selected_language");
             pendingSave = savedInstanceState.getString("pending_save");
             pendingAudioSave = savedInstanceState.getString("pending_audio_save");
+            if (RecordingService.active) liveCommitted.append(savedInstanceState.getString("captions", ""));
             pendingSaveDisposable = savedInstanceState.getBoolean("pending_save_disposable", false);
             micAction = savedInstanceState.getInt("mic_action", REQ_MIC_SETUP);
             if (savedInstanceState.getBoolean("capture_interrupted")) toast(R.string.capture_interrupted);
@@ -210,9 +220,11 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         findViewById(R.id.voiceDismiss).setOnClickListener(v -> { prefs.dismissVoiceBanner(); banner.setVisibility(View.GONE); });
         com.google.android.material.appbar.MaterialToolbar toolbar = findViewById(R.id.toolbar);
         menu = toolbar.getMenu();
+        showQualityInMenu();
         toolbar.setOnMenuItemClickListener(item -> {
             int id = item.getItemId();
             if (id == R.id.menuRecordings) savedRecordings();
+            else if (id == R.id.menuQuality) recordingQuality();
             else if (id == R.id.menuExports) pendingExports();
             else if (id == R.id.menuVoice) openVoiceSettings();
             else if (id == R.id.menuStt) openSttSettings();
@@ -352,71 +364,126 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     private void savedRecordings() {
-        if (busy || recorder.isRecording() || live || liveStopping) return;
-        File[] files = new File(getFilesDir(), "recordings").listFiles(f -> f.isFile() && f.getName().endsWith(".wav"));
-        if (files == null || files.length == 0) {
-            toast(R.string.no_saved_recordings);
-            return;
+        if (busy || live || liveStopping) return;
+        io.execute(() -> {
+            File[] files = RecordingService.dir(this).listFiles(f -> f.isFile() && (f.getName().endsWith(".ogg") || f.getName().endsWith(".wav")));
+            if (files == null || files.length == 0) { ui.post(() -> toast(R.string.no_saved_recordings)); return; }
+            java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            String[] names = new String[files.length];
+            java.text.DateFormat date = java.text.DateFormat.getDateTimeInstance();
+            for (int i = 0; i < files.length; i++) {
+                // Repairs a WAV left by an interrupted recording from before Ogg Opus, once, before it is read.
+                try { WavRecorder.recover(files[i]); } catch (IOException unrepairable) { ModelStore.log(this, "recording repair failed: " + unrepairable); }
+                long seconds = durationSeconds(files[i]);
+                names[i] = date.format(new java.util.Date(files[i].lastModified()))
+                        + (seconds < 0 ? "" : " · " + android.text.format.DateUtils.formatElapsedTime(seconds))
+                        + " · " + android.text.format.Formatter.formatShortFileSize(this, files[i].length());
+            }
+            ui.post(() -> { if (visible && !isDestroyed()) showRecordings(files, names); });
+        });
+    }
+
+    /** Length from the file's own header, or -1 when Android cannot tell (a broken file). */
+    private static long durationSeconds(File file) {
+        android.media.MediaMetadataRetriever reader = new android.media.MediaMetadataRetriever();
+        try {
+            reader.setDataSource(file.getAbsolutePath());
+            String ms = reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+            return ms == null ? -1 : Long.parseLong(ms) / 1000;
+        } catch (RuntimeException unreadable) {
+            return -1;
+        } finally {
+            try { reader.release(); } catch (Exception ignored) { }
         }
-        java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-        String[] names = new String[files.length];
-        java.text.DateFormat date = java.text.DateFormat.getDateTimeInstance();
-        for (int i = 0; i < files.length; i++) names[i] = date.format(new java.util.Date(files[i].lastModified()))
-                + " · " + (files[i].length() / 1024) + " KB";
+    }
+
+    private void showRecordings(File[] files, String[] names) {
         Sheet.show(this, getString(R.string.saved_recordings), names, index -> {
             File file = files[index];
-            Sheet.show(this, names[index], new String[]{getString(R.string.retry_transcription), getString(R.string.save_audio),
-                    getString(R.string.share_audio), getString(R.string.remove)}, action -> {
-                if (action == 0) transcribe(file);
-                else if (action == 1) {
+            Sheet.show(this, names[index], new String[]{getString(R.string.play), getString(R.string.retry_transcription),
+                    getString(R.string.save_audio), getString(R.string.share_audio), getString(R.string.remove)}, action -> {
+                if (action == 0) playRecording(file, names[index]);
+                else if (action == 1) transcribe(file);
+                else if (action == 2) {
                     pendingAudioSave = file.getAbsolutePath();
-                    saveAudio.launch(new java.text.SimpleDateFormat("'mumli-'yyyy-MM-dd-HHmm'.wav'", java.util.Locale.US)
-                            .format(new java.util.Date(file.lastModified())));
+                    String name = file.getName();
+                    saveAudio.launch(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType(ShareFiles.audioMime(file)).putExtra(Intent.EXTRA_TITLE,
+                                    new java.text.SimpleDateFormat("'mumli-'yyyy-MM-dd-HHmm", java.util.Locale.US)
+                                            .format(new java.util.Date(file.lastModified())) + name.substring(name.lastIndexOf('.'))));
                 }
-                else if (action == 2) shareRecording(file);
+                else if (action == 3) shareRecording(file);
                 else new MaterialAlertDialogBuilder(this)
                         .setMessage(R.string.delete_recording).setNegativeButton(android.R.string.cancel, null)
                         .setPositiveButton(R.string.remove, (confirm, which) -> {
                             if (!file.delete()) fail("could not remove recording");
                         }).show();
-            });
+            }, () -> { if (visible && !isDestroyed()) showRecordings(files, names); });
+        });
+    }
+
+    private void playRecording(File file, CharSequence title) {
+        io.execute(() -> {
+            try {
+                android.media.MediaPlayer player = PlayerSheet.prepare(file);
+                ui.post(() -> {
+                    if (isDestroyed() || !visible) { player.release(); return; }
+                    playerSheet = PlayerSheet.show(this, title, player);
+                });
+            } catch (Exception error) {
+                ui.post(() -> { if (!isDestroyed()) fail(messageOf(error)); });
+            }
+        });
+    }
+
+    private static final int[] QUALITY_NAMES = {R.string.quality_small, R.string.quality_standard, R.string.quality_high};
+
+    private void recordingQuality() {
+        CharSequence[] choices = new CharSequence[QUALITY_NAMES.length];
+        for (int i = 0; i < choices.length; i++) {
+            choices[i] = getString(R.string.quality_choice, getString(QUALITY_NAMES[i]), Math.round(OpusRecorder.BITRATES[i] * 450 / 1e6));
+        }
+        // Real radio buttons: setSingleChoiceItems' indicator needs AppCompat inflation, which this activity lacks.
+        android.widget.RadioGroup group = new android.widget.RadioGroup(this);
+        int pad = (int) (24 * getResources().getDisplayMetrics().density);
+        group.setPadding(pad, pad / 3, pad, 0);
+        for (int i = 0; i < choices.length; i++) {
+            com.google.android.material.radiobutton.MaterialRadioButton choice = new com.google.android.material.radiobutton.MaterialRadioButton(this);
+            choice.setId(i + 1);
+            choice.setText(choices[i]);
+            choice.setMinHeight(pad * 2);
+            group.addView(choice);
+        }
+        group.check(prefs.recordingQuality() + 1);
+        android.app.Dialog dialog = new MaterialAlertDialogBuilder(this).setTitle(R.string.recording_quality).setView(group)
+                .setNegativeButton(android.R.string.cancel, null).show();
+        group.setOnCheckedChangeListener((radios, id) -> {
+            prefs.setRecordingQuality(id - 1);
+            showQualityInMenu();
+            dialog.dismiss();
         });
     }
 
     /** Copies a kept recording to a file the user picked; the private copy stays. */
     private void saveRecording(File source, Uri destination) {
         setBusy(true, getString(R.string.save_audio));
-        io.execute(() -> {
-            String failure = null;
-            try {
-                WavRecorder.recover(source);
-                try (java.io.InputStream in = new java.io.FileInputStream(source);
-                     java.io.OutputStream out = getContentResolver().openOutputStream(destination)) {
-                    if (out == null) throw new java.io.IOException("cannot open the chosen file");
-                    byte[] buffer = new byte[65536]; int count;
-                    while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
-                }
-            } catch (Exception error) { failure = messageOf(error); }
-            String error = failure;
-            ui.post(() -> {
-                if (isDestroyed()) return;
-                setBusy(false, null);
-                if (error != null) fail(error); else toast(R.string.saved);
-            });
-        });
+        ShareFiles.exportSnapshot(this, source, destination, error -> ui.post(() -> {
+            if (isDestroyed()) return;
+            setBusy(false, null);
+            if (error != null) fail(error); else toast(R.string.saved);
+        }));
     }
 
     private void shareRecording(File source) {
         setBusy(true, getString(R.string.share_audio));
         io.execute(() -> {
             try {
-                WavRecorder.recover(source);
                 File copy = ShareFiles.newRecording(this, source);
                 ui.post(() -> {
                     if (isDestroyed() || isFinishing()) return;
                     setBusy(false, null);
                     Uri uri = ShareFiles.shareUri(this, copy);
-                    Intent share = new Intent(Intent.ACTION_SEND).setType("audio/wav")
+                    Intent share = new Intent(Intent.ACTION_SEND).setType(ShareFiles.audioMime(source))
                             .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     share.setClipData(ClipData.newRawUri("recording", uri));
                     startActivity(Intent.createChooser(share, getString(R.string.share_audio)));
@@ -430,7 +497,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     // --- audio in ------------------------------------------------------------
 
     private void pickAudio() {
-        if (busy || recorder.isRecording() || live || liveStopping) return;
+        if (busy || RecordingService.active || live || liveStopping) return;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("audio/*");
@@ -438,9 +505,16 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     private void toggleRecording() {
-        if (recorder.isRecording() || recordPending) { stopRecording(true, null); return; }
+        if (RecordingService.active) { stopRecording(true); return; }
         if (busy || live || liveStopping) return;
         if (!hasMic(this)) { requestMic(REQ_MIC); return; }
+        // Asked once, right before the first recording: without it the ongoing notice hides from the shade.
+        if (Build.VERSION.SDK_INT >= 33 && !prefs.notificationsAsked()
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            prefs.setNotificationsAsked();
+            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS);
+            return;
+        }
         startRecording();
     }
 
@@ -455,51 +529,141 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     private void startRecording() {
-        if (!visible || busy || sharePending || fileJob != null || live || liveStopping || recordPending || recorder.isRecording()) return;
-        recordPending = true;
+        if (!visible || busy || sharePending || fileJob != null || live || liveStopping || RecordingService.active) return;
         setBusy(true, getString(R.string.live_starting));
-        capture.execute(() -> {
-            String failure = null;
-            try {
-                if (visible && !recordStopping) {
-                    File dir = new File(getFilesDir(), "recordings");
-                    if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cannot create recording directory");
-                    recorder.start(File.createTempFile("recording-", ".wav", dir),
-                            error -> ui.post(() -> stopRecording(false, messageOf(error))));
-                }
-            } catch (Exception error) { failure = messageOf(error); }
-            final String error = failure;
-            ui.post(() -> {
-                if (isDestroyed() || recordStopping) return;
-                recordPending = false;
-                if (error != null) { fail(error); return; }
-                if (!recorder.isRecording()) { setBusy(false, null); return; }
-                files.consume();
-                outView.setText(""); partialView.setText(""); metaView.setText("");
-                setBusy(false, getString(R.string.recording));
-            });
+        RecordingService.start(this, OpusRecorder.BITRATES[prefs.recordingQuality()], recordingStatus());
+        // Captions tap in before the microphone delivers anything, so "complete" really means every chunk.
+        liveCommitted.setLength(0);
+        previewComplete = true;
+        startPreview();
+        if (!previewOn) previewComplete = false;
+    }
+
+    private String recordingStatus() {
+        return getString(R.string.recording_as, getString(QUALITY_NAMES[prefs.recordingQuality()]));
+    }
+
+    private void stopRecording(boolean transcribe) {
+        if (RecordingService.stopping || !RecordingService.active) return;
+        setBusy(true, getString(R.string.capture_stopping));
+        RecordingService.stop(this, transcribe, null);
+    }
+
+    /** Captions are optional: without a ready model pack the recording simply runs without them. */
+    private void startPreview() {
+        File pack = selectedPack();
+        if (previewOn || !visible || !RecordingService.active || RecordingService.stopping || prefs.safeMode()
+                || !vadReady || !languagesReady || languageLoading || pack == null) return;
+        previewOn = true;
+        final long generation = ++previewGeneration;
+        final String wanted = selectedLang();
+        Engine.get().submit(pack.getAbsolutePath(), h -> {
+            if (generation != previewGeneration) return;
+            TinyAsr.nativePinFast();
+            long session = TinyAsr.nativeSessionNew(h.models(), ModelCatalog.recognizeLangs(wanted, h.langs()),
+                    AUTO_CODE.equals(wanted) ? null : wanted, 0);
+            if (session == 0) throw new IllegalStateException(getString(R.string.err_session));
+            Engine.get().retainLive();
+            previewWatch = NativeWatch.begin("Live captions " + pack.getName());
+            previewSession = session;
+        }, error -> {
+            if (error == null) return;
+            previewComplete = false;
+            Log.w(TAG, "live captions unavailable: " + error);
+        });
+        // Tapped at once: chunks queue behind the session start on the engine thread, so the first words are kept.
+        RecordingService.tap((pcm, length, level) -> onPreviewChunk(generation, pcm, length));
+    }
+
+    /** Called on the mic thread after the chunk is saved; past 5 s of backlog it drops audio, and the full pass runs at Stop. */
+    private void onPreviewChunk(long generation, byte[] pcm, int length) {
+        if (generation != previewGeneration) return;
+        if (previewQueued.get() > 50) { previewComplete = false; return; }
+        previewQueued.incrementAndGet();
+        final float[] f = Engine.pcm16ToFloat(pcm, length);
+        Engine.get().submit(null, h -> {
+            final long session = previewSession;
+            if (generation != previewGeneration) return;
+            if (session == 0) { previewComplete = false; return; }
+            String json = TinyAsr.nativeSessionPush(session, f, f.length);
+            if (json != null && json.length() > 2) handleEvents(json);
+        }, error -> {
+            previewQueued.decrementAndGet();
+            if (error != null) { previewComplete = false; Log.w(TAG, "live caption chunk failed: " + error); }
         });
     }
 
-    private void stopRecording(boolean transcribe, String reason) {
-        if (recordStopping || (!recordPending && !recorder.isRecording())) return;
-        recordStopping = true;
-        setBusy(true, getString(R.string.capture_stopping));
-        capture.execute(() -> {
-            File file = null; String failure = reason;
-            try { file = recorder.stop(); }
-            catch (Exception error) { failure = messageOf(error); }
-            final File wav = file; final String error = failure;
-            ui.post(() -> {
-                recordPending = false; recordStopping = false;
-                if (isDestroyed()) return;
-                setBusy(false, null);
-                if (error != null) fail(error + " — audio kept in Saved recordings");
-                else if (transcribe && visible && wav != null && wav.length() > 44) transcribe(wav);
-                else setStatus(R.string.recording_retained);
-            });
-        });
+    private void stopPreview() {
+        if (!previewOn) return;
+        previewComplete = false; // the recording goes on without captions, so they now have a gap
+        previewOn = false;
+        previewGeneration++;
+        RecordingService.tap(null);
+        partialView.setText("");
+        Engine.get().submit(null, h -> {
+            long session = previewSession;
+            previewSession = 0;
+            if (session != 0) {
+                try { TinyAsr.nativeSessionFree(session); }
+                finally { Engine.get().releaseLive(); NativeWatch.end(previewWatch); }
+            }
+        }, error -> { if (error != null) Log.w(TAG, "live captions did not close: " + error); });
     }
+
+    /**
+     * After Stop: captions that heard the whole recording become its transcript at once; otherwise the
+     * full pass runs. The queued chunks are recognized before the session finishes, so no words are cut.
+     */
+    private void finishPreview(File audio) {
+        if (!previewOn || !previewComplete) { stopPreview(); transcribe(audio); return; }
+        previewOn = false;
+        RecordingService.tap(null);
+        setBusy(true, getString(R.string.capture_stopping));
+        Engine.get().submit(null, h -> {
+            long session = previewSession;
+            previewSession = 0;
+            if (session == 0) throw new IllegalStateException("captions did not start");
+            try {
+                String json = TinyAsr.nativeSessionFinish(session);
+                if (json != null && json.length() > 2) handleEvents(json);
+            } finally {
+                try { TinyAsr.nativeSessionFree(session); }
+                finally { Engine.get().releaseLive(); NativeWatch.end(previewWatch); }
+            }
+        }, error -> ui.post(() -> {
+            previewGeneration++;
+            if (isDestroyed()) return; // the audio stays in Saved recordings
+            String text;
+            synchronized (liveCommitted) { text = liveCommitted.toString().trim(); }
+            setBusy(false, null);
+            if (error == null && previewComplete && !text.isEmpty()) {
+                // Saved even off screen: the next visit shows it as the last result.
+                if (!prefs.saveResult(text, getString(R.string.meta_captions))) fail(getString(R.string.result_unsaved));
+                else if (visible) onResult(text, getString(R.string.meta_captions));
+            } else if (visible) transcribe(audio);
+            else setStatus(R.string.recording_retained);
+        }));
+    }
+
+    /** Recording results reach whichever screen is visible, also after a rotation. */
+    private final RecordingService.Listener recording = new RecordingService.Listener() {
+        @Override public void onRecordingStarted(String error) {
+            if (isDestroyed() || RecordingService.stopping) return;
+            if (error != null) { stopPreview(); fail(error); return; }
+            files.consume();
+            outView.setText(""); partialView.setText(""); metaView.setText("");
+            setBusy(false, recordingStatus());
+        }
+
+        @Override public void onRecordingStopped(File audio, String error, boolean transcribe) {
+            if (isDestroyed()) return;
+            setBusy(false, null);
+            if (transcribe && visible && audio != null && error == null) { finishPreview(audio); return; }
+            stopPreview();
+            if (error != null) fail(getString(R.string.error_audio_kept, error));
+            else if (audio != null) setStatus(R.string.recording_retained);
+        }
+    };
 
     // --- live streaming ------------------------------------------------------
 
@@ -516,7 +680,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     }
 
     private void startLive() {
-        if (!visible || busy || sharePending || fileJob != null || isFinishing() || isDestroyed() || recorder.isRecording() || live || liveStopping) return;
+        if (!visible || busy || sharePending || fileJob != null || isFinishing() || isDestroyed() || RecordingService.active || live || liveStopping) return;
         final File pack = selectedPack();
         if (pack == null || prefs.safeMode()) {
             fail(getString(prefs.safeMode() ? R.string.err_safe_mode : R.string.err_no_pack));
@@ -667,23 +831,27 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         try {
             final String[] partial = {null};
             final boolean[] changed = {false};
-            Transcript.dispatch(json, new Transcript.Sink() {
-                @Override
-                public void commit(String text) {
-                    if (liveCommitted.length() > 0) {
-                        liveCommitted.append(' ');
+            final String committed;
+            // The UI thread also reads this buffer, e.g. to keep captions across a rotation.
+            synchronized (liveCommitted) {
+                Transcript.dispatch(json, new Transcript.Sink() {
+                    @Override
+                    public void commit(String text) {
+                        if (liveCommitted.length() > 0) {
+                            liveCommitted.append(' ');
+                        }
+                        liveCommitted.append(text);
+                        changed[0] = true;
                     }
-                    liveCommitted.append(text);
-                    changed[0] = true;
-                }
 
-                @Override
-                public void partial(String text) {
-                    partial[0] = text;
-                }
+                    @Override
+                    public void partial(String text) {
+                        partial[0] = text;
+                    }
 
-            });
-            final String committed = liveCommitted.toString();
+                });
+                committed = liveCommitted.toString();
+            }
             final String tail = partial[0];
             if (changed[0] || tail != null) {
                 ui.post(() -> {
@@ -716,6 +884,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
     private void resumePendingWork() {
         if (!visible || isDestroyed() || ModelStore.isBusy() || files.drainingLive || live || liveStopping || !catalogReady || languageLoading) return;
+        startPreview(); // after a rotation, captions resume once the models are listed again
         if (pendingAudio != null) {
             File audio = pendingAudio; pendingAudio = null;
             transcribe(audio);
@@ -783,7 +952,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (cancel.cancelled) { setBusy(false, getString(R.string.work_cancelled)); return; }
         if (error != null) {
             if (result != null) onResult(result.text, meta);
-            fail(error + (audio != null && audio.exists() ? " — audio kept in Saved recordings" : ""));
+            fail(audio != null && audio.exists() ? getString(R.string.error_audio_kept, error) : error);
         } else onResult(result.text, meta);
     }
 
@@ -818,7 +987,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (uri == null) {
             return;
         }
-        if (sharePending || (busy && !live && !liveStopping) || recorder.isRecording() || fileJob != null) {
+        if (sharePending || (busy && !live && !liveStopping) || RecordingService.active || fileJob != null) {
             snack("Finish the current operation before opening another clip", Snackbar.LENGTH_LONG);
             return;
         }
@@ -839,13 +1008,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
 
         if (requestCode == REQ_PICK && data.getData() != null) {
-            if (busy || recorder.isRecording() || live || liveStopping) return;
+            if (busy || RecordingService.active || live || liveStopping) return;
             copyAndTranscribe(data.getData(), "input.dat");
             return;
         }
 
         if (requestCode == REQ_IMPORT) {
-            if (busy || recorder.isRecording() || live || liveStopping) return;
+            if (busy || RecordingService.active || live || liveStopping) return;
             final List<Uri> uris = new ArrayList<>();
             ClipData clip = data.getClipData();
             if (clip != null) {
@@ -1043,7 +1212,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
     private void setBusy(boolean isBusy, String status) {
         requestedBusy = isBusy;
-        isBusy = isBusy || files.busy() || files.drainingLive || ModelStore.isBusy() || sharePending || live || liveStopping || recordPending || recordStopping || recorder.isRecording() || fileJob != null;
+        isBusy = isBusy || files.busy() || files.drainingLive || ModelStore.isBusy() || sharePending || live || liveStopping || RecordingService.active || fileJob != null;
         busy = isBusy;
         int percent = files.busy() ? files.percent : -1;
         if (progress.isIndeterminate() != (percent < 0)) {
@@ -1071,20 +1240,25 @@ public class MainActivity extends androidx.activity.ComponentActivity {
 
     void updateButtons() {
         saveView.setEnabled(!busy && pendingSave == null && !hasNoResult());
-        boolean canStart = visible && catalogReady && !languageLoading && !ModelStore.isBusy() && languagesReady && !recordPending && !recordStopping && !busy && !sharePending && fileJob == null && !isFinishing() && !isDestroyed() && !prefs.safeMode() && !packFiles.isEmpty()
-                && vadReady && !recorder.isRecording() && !live && !liveStopping && liveSession == 0;
+        boolean canStart = visible && catalogReady && !languageLoading && !ModelStore.isBusy() && languagesReady && !RecordingService.active && !busy && !sharePending && fileJob == null && !isFinishing() && !isDestroyed() && !prefs.safeMode() && !packFiles.isEmpty()
+                && vadReady && !live && !liveStopping && liveSession == 0;
         pickView.setEnabled(canStart && progress.getVisibility() != View.VISIBLE);
-        recView.setEnabled(!recordStopping && !recordPending && (canStart || recorder.isRecording()));
-        recView.setText(recorder.isRecording() ? R.string.stop_recording : R.string.record);
-        recView.setIconResource(recorder.isRecording() ? R.drawable.ic_stop : R.drawable.ic_mic);
-        recView.setContentDescription(getString(recorder.isRecording() ? R.string.stop_recording_description : R.string.record_audio));
+        recView.setEnabled(RecordingService.active ? RecordingService.isRecording() && !RecordingService.stopping : canStart);
+        recView.setText(RecordingService.isRecording() ? R.string.stop_recording : R.string.record);
+        recView.setIconResource(RecordingService.isRecording() ? R.drawable.ic_stop : R.drawable.ic_mic);
+        recView.setContentDescription(getString(RecordingService.isRecording() ? R.string.stop_recording_description : R.string.record_audio));
         liveView.setEnabled(!liveStopping && (live || canStart));
         liveView.setText(live ? R.string.stop_live : R.string.live);
         liveView.setContentDescription(getString(live ? R.string.stop_live_description : R.string.start_live_description));
         langView.setEnabled(!busy && languagesReady && !languageLoading);
         enableView.setVisibility(prefs.safeMode() ? View.VISIBLE : View.GONE);
         menuEnable(R.id.menuExports, !busy && pendingSave == null);
-        menuEnable(R.id.menuRecordings, !busy && !recorder.isRecording() && !live && !liveStopping);
+        menuEnable(R.id.menuRecordings, !busy && !RecordingService.active && !live && !liveStopping);
+    }
+
+    /** The menu names the current preset, so the choice is visible without opening the dialog. */
+    private void showQualityInMenu() {
+        menu.findItem(R.id.menuQuality).setTitle(getString(R.string.recording_quality_current, getString(QUALITY_NAMES[prefs.recordingQuality()])));
     }
 
     private void menuEnable(int id, boolean enabled) {
@@ -1127,22 +1301,30 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 }
             });
             if (!drainedLive && !files.finished && !busy && !prefs.safeMode() && !prefs.lastText().isEmpty()) onResult(prefs.lastText(), prefs.lastMeta());
+            RecordingService.attach(recording);
+            if (RecordingService.isRecording() && !RecordingService.stopping) {
+                setBusy(false, recordingStatus());
+                if (liveCommitted.length() > 0) outView.setText(liveCommitted);
+                startPreview();
+            }
             updateButtons();
         }
     }
 
     @Override protected void onStop() {
         visible = false; pendingLiveStart = false;
+        if (playerSheet != null) { playerSheet.dismiss(); playerSheet = null; }
         if (resultObserver != null) { prefs.stopObservingResults(resultObserver); resultObserver = null; }
         if (modelObserver != null) { prefs.stopObservingResults(modelObserver); modelObserver = null; }
-        if (recorder.isRecording() || recordPending || recordStopping || live || liveStopping) captureInterrupted = true;
+        if (live || liveStopping) captureInterrupted = true; // recordings keep going in RecordingService
+        RecordingService.detach(recording);
+        stopPreview(); // captions only while the screen is on; the recording continues
         files.changed = null;
         if (!isChangingConfigurations()) {
             boolean hadFile = files.busy();
             files.cancel(); fileJob = null; pendingAudio = null; sharePending = false;
             if (hadFile) setBusy(false, getString(R.string.work_cancelled));
         }
-        if (recorder.isRecording() || recordPending) stopRecording(false, null);
         if (live || liveStopping) stopLive();
         super.onStop();
     }
@@ -1158,9 +1340,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         state.putString("selected_language", languageForState(selected));
         state.putString("pending_save", pendingSave);
         state.putString("pending_audio_save", pendingAudioSave);
+        if (RecordingService.active) synchronized (liveCommitted) { state.putString("captions", liveCommitted.toString()); }
         state.putBoolean("pending_save_disposable", pendingSaveDisposable);
         state.putInt("mic_action", micAction);
-        state.putBoolean("capture_interrupted", captureInterrupted || recorder.isRecording() || recordPending || live || liveStopping);
+        state.putBoolean("capture_interrupted", captureInterrupted || live || liveStopping);
         super.onSaveInstanceState(state);
     }
 

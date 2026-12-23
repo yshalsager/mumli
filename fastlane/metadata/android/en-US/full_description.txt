@@ -2,7 +2,7 @@ Mumli turns speech into text entirely on your phone. No account, no internet acc
 
 <b>What it does</b>
 • Transcribe an audio file (m4a, mp3, ogg, wav, flac and more), or share one to Mumli from any app
-• Record a note and transcribe it
+• Record lectures and notes as small audio files, even with the screen off; play, save, share or transcribe them
 • Live captions while you speak
 • A voice keyboard: tap Start, speak, and the text is typed into any app
 • Works as the phone's speech recognizer, so other apps can dictate offline

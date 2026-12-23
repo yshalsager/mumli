@@ -58,7 +58,7 @@ public class AudioRecord {
             try { readRelease.await(5, java.util.concurrent.TimeUnit.SECONDS); }
             catch (InterruptedException error) { throw new RuntimeException(error); }
         }
-        return failureMode == 3 ? -6 : len;
+        return failureMode == 3 ? -6 : failureMode == 4 ? 0 : len;
     }
     public void stop() { started = false; }
     public void release() { released = true; }
@@ -136,23 +136,39 @@ public class MicCaptureTest {
         blocked.stop(); assert AudioRecord.last.released;
         AudioRecord.reads=0;
         AudioRecord.readEntered = new CountDownLatch(1); AudioRecord.readRelease = new CountDownLatch(1);
-        WavRecorder writer = new WavRecorder();
-        java.io.File file = java.io.File.createTempFile("record-error-", ".wav");
+        OpusRecorder writer = new OpusRecorder();
+        java.io.File file = java.io.File.createTempFile("record-error-", ".ogg");
         try {
             CountDownLatch writeFailed = new CountDownLatch(1);
-            writer.start(file, e -> writeFailed.countDown());
+            writer.start(file, 24000, e -> writeFailed.countDown());
             assert AudioRecord.readEntered.await(5, TimeUnit.SECONDS);
-            var field = WavRecorder.class.getDeclaredField("writer"); field.setAccessible(true);
-            ((java.io.RandomAccessFile) field.get(writer)).close();
-            AudioRecord.readRelease.countDown();
+            var field = OpusRecorder.class.getDeclaredField("writer"); field.setAccessible(true);
+            Object ogg = field.get(writer);
+            var out = ogg.getClass().getDeclaredField("out"); out.setAccessible(true);
+            ((java.io.FileOutputStream) out.get(ogg)).close();
+            AudioRecord.readRelease.countDown(); // the next full page write fails
             assert writeFailed.await(5, TimeUnit.SECONDS);
             try { writer.stop(); throw new AssertionError("writer error hidden"); }
             catch (java.io.IOException expected) { }
-            assert !writer.isRecording() && file.length() == 44 + 3200;
-            try (java.io.RandomAccessFile saved = new java.io.RandomAccessFile(file,"r")) {
-                saved.seek(40); assert Integer.reverseBytes(saved.readInt()) == 3200 : "partial audio not finalized";
-            }
+            assert !writer.isRecording() && file.length() > 0 : "partial recording was removed";
         } finally { AudioRecord.readRelease.countDown(); file.delete(); }
+        AudioRecord.reads = 0; AudioRecord.readEntered = null;
+        OpusRecorder tapped = new OpusRecorder();
+        java.io.File captioned = java.io.File.createTempFile("record-tap-", ".ogg");
+        java.util.concurrent.atomic.AtomicInteger heard = new java.util.concurrent.atomic.AtomicInteger();
+        tapped.tap = (pcm, length, level) -> { if (heard.incrementAndGet() == 3) throw new IllegalStateException("captions failed"); };
+        tapped.start(captioned, 24000, e -> {throw new AssertionError(e);});
+        for (int i = 0; i < 500 && tapped.tap != null; i++) Thread.sleep(10);
+        assert heard.get() == 3 && tapped.tap == null && tapped.isRecording() : "a failing caption tap stopped the recording";
+        assert tapped.stop() != null && captioned.length() > 0;
+        captioned.delete();
+        OpusRecorder idle = new OpusRecorder();
+        AudioRecord.failureMode = 4; // the microphone delivers no audio before Stop
+        java.io.File empty = java.io.File.createTempFile("record-empty-", ".ogg");
+        idle.start(empty, 24000, e -> {throw new AssertionError(e);});
+        assert idle.stop() == null && !empty.exists() : "an empty recording was kept";
+        assert idle.stop() == null : "Stop without a recording returned the previous file";
+        AudioRecord.failureMode = 0;
         AudioRecord.reads = 0;
         AudioRecord.readEntered = new CountDownLatch(1); AudioRecord.readRelease = new CountDownLatch(1);
         MicCapture delayed = new MicCapture(); CountDownLatch late = new CountDownLatch(1);
@@ -169,5 +185,7 @@ public class MicCaptureTest {
 JAVA
 javac -d "$tmp/classes" "$tmp/android/util/"*.java "$tmp/android/annotation/"*.java "$tmp/android/content/"*.java \
     "$tmp/android/media/"*.java "$tmp/android/os/"*.java "$tmp/dev/tinyasr/app/"*.java \
-    "$root/app/src/main/java/dev/tinyasr/app/MicCapture.java" "$root/app/src/main/java/dev/tinyasr/app/WavRecorder.java"
-java -ea -cp "$tmp/classes" dev.tinyasr.app.MicCaptureTest
+    "$root/app/src/main/java/dev/tinyasr/app/MicCapture.java" "$root/app/src/main/java/dev/tinyasr/app/OpusRecorder.java" \
+    "$root/app/src/main/java/dev/tinyasr/app/OggOpusWriter.java" "$root/app/src/main/java/dev/tinyasr/app/Opus.java"
+"$root/scripts/build-host-opus.sh" "$tmp/native"
+java -ea -Djava.library.path="$tmp/native" -cp "$tmp/classes" dev.tinyasr.app.MicCaptureTest

@@ -39,6 +39,7 @@ SOURCES = {
         boolean saveResult(String value,String meta){text=value;return saveOk;} void clearCrashState(){}
     }""",
     "dev/tinyasr/app/WavRecorder.java": "package dev.tinyasr.app; class WavRecorder {static void recover(java.io.File f){}}",
+    "dev/tinyasr/app/RecordingService.java": "package dev.tinyasr.app; class RecordingService {static java.io.File dir(android.content.Context c){return new java.io.File(c.getFilesDir(), \"recordings\");}}",
     "dev/tinyasr/app/ModelStore.java": """package dev.tinyasr.app; class ModelStore {
         static void log(android.content.Context app,String message){}
         static void copyBounded(java.io.InputStream in,java.io.File file)throws java.io.IOException {

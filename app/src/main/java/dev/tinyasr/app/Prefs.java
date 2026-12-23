@@ -24,6 +24,8 @@ public final class Prefs {
     private static final String KEY_CRASHES = "crashes";
     private static final String KEY_SAFE_MODE = "safe_mode";
     private static final String KEY_VOICE_BANNER = "voice_banner_dismissed";
+    private static final String KEY_RECORDING_QUALITY = "recording_quality";
+    private static final String KEY_NOTIFICATIONS_ASKED = "notifications_asked";
     private static final String KEY_LANG_PREFIX = "lang:";
 
     private final SharedPreferences prefs;
@@ -116,6 +118,15 @@ public final class Prefs {
     public boolean voiceBannerDismissed() { return prefs.getBoolean(KEY_VOICE_BANNER, false); }
 
     public void dismissVoiceBanner() { prefs.edit().putBoolean(KEY_VOICE_BANNER, true).apply(); }
+
+    /** Index into OpusRecorder.BITRATES for new recordings; Standard unless the user picked another. */
+    public int recordingQuality() { return prefs.getInt(KEY_RECORDING_QUALITY, 1); }
+
+    public void setRecordingQuality(int preset) { prefs.edit().putInt(KEY_RECORDING_QUALITY, preset).apply(); }
+
+    public boolean notificationsAsked() { return prefs.getBoolean(KEY_NOTIFICATIONS_ASKED, false); }
+
+    public void setNotificationsAsked() { prefs.edit().putBoolean(KEY_NOTIFICATIONS_ASKED, true).apply(); }
 
     public void clearCrashState() {
         prefs.edit().putInt(KEY_CRASHES, 0).putBoolean(KEY_SAFE_MODE, false)

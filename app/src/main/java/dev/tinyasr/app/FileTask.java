@@ -75,7 +75,8 @@ public final class FileTask extends AndroidViewModel {
         final String[] metadata = {null};
         final int[] sent = {-1, -2};
         Engine.get().submit(pack.getAbsolutePath(), token, engine -> {
-            if (audio.getParentFile().equals(new File(app.getFilesDir(), "recordings"))) WavRecorder.recover(audio);
+            boolean kept = audio.getParentFile().equals(RecordingService.dir(app));
+            if (kept) WavRecorder.recover(audio);
             String languages = ModelCatalog.recognizeLangs(wanted, engine.langs());
             prefs.setChoice(pack, wanted);
             Transcriber.Result value = Transcriber.transcribe(engine.models(), audio, languages, token, (decoding, progress) -> {
@@ -94,7 +95,7 @@ public final class FileTask extends AndroidViewModel {
             if (!value.text.trim().isEmpty()) {
                 if (!prefs.saveResult(value.text, description)) throw new IOException("could not save transcript; audio was kept");
                 // Recordings stay in Saved recordings so they can be saved as a file; temporary copies go.
-                if (!audio.getParentFile().equals(new File(app.getFilesDir(), "recordings"))) audio.delete();
+                if (!kept) audio.delete();
             }
             prefs.clearCrashState();
         }, failure -> {
@@ -167,7 +168,7 @@ public final class FileTask extends AndroidViewModel {
         return local;
     }
 
-    private static String messageOf(Throwable failure) {
+    static String messageOf(Throwable failure) {
         String message = failure.getMessage();
         return message == null || message.isEmpty() ? failure.getClass().getSimpleName() : message;
     }

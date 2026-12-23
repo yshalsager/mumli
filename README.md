@@ -40,7 +40,7 @@ English and Arabic UI are available through Android 13+ **Settings → System �
 | Feature | |
 |---|---|
 | 🎧 **Audio file** | Any file the phone decodes — m4a, mp3, ogg, wav, flac, 3gp… Transcribed with the full-context pass (best punctuation). |
-| 🎙️ **Record** | Capture a note, then transcribe it the same way. |
+| 🎙️ **Record** | Capture a note as a small Ogg Opus file (about 7–14 MB per hour, by **Recording quality**), then transcribe it the same way. |
 | ⚡ **Live captions** | Engines' streaming mode: committed words stay, the not-yet-final tail is shown in the accent colour and replaced as it firms up. |
 | 📤 **Share to Mumli** | *Share* or *Open with* an `audio/*` file from any app and it transcribes immediately. |
 | 🎤 **Voice-only keyboard** | Enable Mumli Voice Input, select English/Arabic/Auto and tap Start. Stop inserts final text; Cancel discards it. Backspace, Space and field-aware Enter handle small edits; Keyboard finishes pending dictation before switching. No automatic listening. See [setup](docs/KEYBOARD_DICTATION.md). |
@@ -165,7 +165,7 @@ A native crash cannot be caught in Java. A process-scoped marker covers model va
 
 **Copy log** includes Java-visible native model-load errors. **Remove models** clears recognition models, not saved recordings. Models import through bounded (256 MiB expanded), validated staging files and atomic replacement; Full defaults never replace an existing nonempty import just because its size differs.
 
-Activity capture is foreground-only: leaving or rotating the screen stops it; returning never starts the microphone automatically. Recordings are kept privately under **Saved recordings** (also after a successful transcript), where each can be transcribed again, saved as a WAV file, shared or deleted with confirmation. Sharing creates an independent temporary cache copy (best-effort 24-hour lifetime; Android can reclaim cache earlier). Failed or unfinished text saves appear under **Pending text exports** for retry or confirmed deletion. Audio intake is bounded to 256 MiB. Files of any length are decoded and streamed into the engine in 1-second chunks, so memory stays small and constant; in-app recordings stop at 30 minutes. File copy, decode and transcription survive screen recreation during resizing, with actual decode/recognition percentages and indeterminate setup phases. Leaving the foreground still cancels file work. An already-running native call must return before cancellation can free its resources.
+**Record** keeps going with the screen off or the app in the background: it runs as a microphone foreground service with an ongoing notification (elapsed time and a Stop button), and is started only by tapping Record in the visible app. Live captions are foreground-only: leaving or rotating the screen stops them; returning never starts the microphone automatically. Another app taking the microphone, such as a phone call, ends a recording and keeps its audio. Recordings are kept privately under **Saved recordings** (also after a successful transcript), listed with their date, length and size, where each can be played, transcribed again, saved as an Ogg Opus file, shared or deleted with confirmation. Sharing creates an independent temporary cache copy (best-effort 24-hour lifetime; Android can reclaim cache earlier). Failed or unfinished text saves appear under **Pending text exports** for retry or confirmed deletion. Recordings are written as Ogg Opus pages of about one second each, so a recording cut off by a crash still plays and transcribes up to its last page. Audio intake is bounded to 256 MiB. Files of any length are decoded and streamed into the engine in 1-second chunks, so memory stays small and constant; recordings have no length limit (a full disk ends one and keeps its audio). File copy, decode and transcription survive screen recreation during resizing, with actual decode/recognition percentages and indeterminate setup phases. Leaving the foreground still cancels file work. An already-running native call must return before cancellation can free its resources.
 
 See [the audit fix/check list](docs/AUDIT_FIXES.md) for all 18 fixes, regression commands, performance measurements and remaining device-test limits. The [Android 2.5 follow-up](docs/ANDROID_2_5.md) covers SDK 36 and voice input. The [2.6 audit follow-up](docs/AUDIT_2_6.md) covers all nine later fixes, export retry/cleanup, shared model-job ownership, tests and remaining device limits. [APK optimization](docs/APK_SIZE.md) records a historical pre-production experiment, not a Mumli release.
 
@@ -191,6 +191,7 @@ anyone who receives a build is entitled to the corresponding source.
   [YODAS v3](https://huggingface.co/datasets/espnet/yodas3) (ESPnet,
   [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)).
 * **VAD** — [Silero VAD](https://github.com/snakers4/silero-vad), MIT.
+* **Recordings** — [libopus](https://opus-codec.org) 1.6.1, BSD-3-Clause, vendored in `third_party/opus/`.
 * See [`NOTICE`](NOTICE) for all third-party components.
 
 ## Privacy

@@ -37,8 +37,13 @@ public final class ShareFiles {
         return dir;
     }
 
+    /** Recordings are Ogg Opus; WAVs remain from before that change. */
+    public static String audioMime(File recording) {
+        return recording.getName().endsWith(".wav") ? "audio/wav" : "audio/ogg";
+    }
+
     public static File newRecording(Context context, File source) throws Exception {
-        File out = File.createTempFile("recording-", ".wav", shareDirectory(context));
+        File out = File.createTempFile("recording-", source.getName().substring(source.getName().lastIndexOf('.')), shareDirectory(context));
         try (InputStream in = new FileInputStream(source)) { ModelStore.copyBounded(in, out); }
         catch (Exception error) { out.delete(); throw error; }
         return out;

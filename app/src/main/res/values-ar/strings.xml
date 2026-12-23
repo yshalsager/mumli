@@ -52,6 +52,7 @@
     <string name="live_detecting">جارٍ التعرّف</string>
     <string name="live_silent">مباشر — لم يُسمع شيء بعد</string>
     <string name="meta_live">جلسة مباشرة</string>
+    <string name="meta_captions">ترجمة مباشرة أثناء التسجيل · «التسجيلات المحفوظة» ← «تفريغ» للتفريغ الكامل</string>
     <string name="meta_file">%1$s · فك الترميز %2$d م‌ث · التفريغ %3$d م‌ث</string>
     <string name="meta_local">عولج على هذا الجهاز · لم يُرفع أي شيء</string>
 
@@ -90,7 +91,7 @@
         <b>مشاركة الصوت</b> — أرسل ملفًا صوتيًا إلى مُملي من أي تطبيق.\n
         <b>مُعرِّف الصوت للنظام</b> — اختر مُملي من الإعدادات ← النظام ← اللغات ← الكلام، فتستخدمه كل التطبيقات التي تدعم الإملاء بدون إنترنت.\n\n
         لا يغادر الصوت ولا النص هذا الجهاز أبدًا. النماذج محفوظة في مجلد التطبيق الخاص وتبقى بعد التحديثات.\n\n
-        برنامج حر (GPL-3.0 أو أحدث). المحرك والنماذج: tinyasr من dkaraush، دُرّبت أساسًا على YODAS v3 (CC BY 3.0). كشف الكلام: Silero VAD (MIT).\n
+        برنامج حر (GPL-3.0 أو أحدث). المحرك والنماذج: tinyasr من dkaraush، دُرّبت أساسًا على YODAS v3 (CC BY 3.0). كشف الكلام: Silero VAD (MIT). التسجيلات: libopus (BSD-3-Clause).\n
         الشيفرة المصدرية: github.com/yshalsager/mumli
     </string>
     <string name="stt_hint">اختر مُملي من القائمة. التثبيت وحده لا يكفي — يجب اختياره.</string>
@@ -102,10 +103,20 @@
     <string name="play">تشغيل</string>
     <string name="play_time">%1$s / %2$s</string>
     <string name="pause">إيقاف مؤقت</string>
+    <string name="recording_quality">جودة التسجيل</string>
+    <string name="recording_quality_current">جودة التسجيل: %1$s</string>
+    <string name="quality_small">صغيرة</string>
+    <string name="quality_standard">قياسية</string>
+    <string name="quality_high">عالية</string>
+    <string name="quality_choice">%1$s · نحو %2$d ميغابايت لكل ساعة</string>
+    <string name="recording_as">جارٍ التسجيل · %1$s…</string>
     <string name="share_audio">مشاركة الصوت</string>
     <string name="delete_recording">حذف هذا التسجيل المحفوظ؟</string>
     <string name="work_cancelled">أُلغيت المعالجة عند مغادرة التطبيق للشاشة. التسجيلات المحفوظة باقية.</string>
-    <string name="capture_interrupted">توقّف الالتقاط لأن الشاشة تغيّرت. الصوت المسجَّل محفوظ في «التسجيلات المحفوظة»، والمباشر يحفظ نصه المكتمل.</string>
+    <string name="capture_interrupted">توقّفت الترجمة المباشرة لأن الشاشة تغيّرت، ونصها المكتمل محفوظ.</string>
+    <string name="error_audio_kept">%1$s — الصوت محفوظ في «التسجيلات المحفوظة»</string>
+    <string name="recording_channel">التسجيل</string>
+    <string name="recording_notice">يستمر التسجيل والشاشة مطفأة. اضغط لفتح مُملي.</string>
     <string name="voice_help">فعّله مرة واحدة من الإعدادات، ثم اختر «مُملي للإدخال الصوتي» من مبدّل لوحات المفاتيح أثناء الكتابة. لا يستمع إلا بعد أن تضغط «ابدأ».</string>
     <string name="preparing_export">جارٍ تجهيز نسخة محفوظة…</string>
     <string name="export_failed">فشل التصدير. افتح «عمليات التصدير المعلّقة» لإعادة حفظ النسخة.</string>

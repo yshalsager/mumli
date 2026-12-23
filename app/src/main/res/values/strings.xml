@@ -53,6 +53,7 @@
     <string name="live_detecting">detecting</string>
     <string name="live_silent">live — heard nothing yet</string>
     <string name="meta_live">live session</string>
+    <string name="meta_captions">live captions while recording · Saved recordings → Transcribe for the full pass</string>
     <string name="meta_file">%1$s · decode %2$d ms · transcribe %3$d ms</string>
     <string name="meta_local">processed on this device · nothing was uploaded</string>
 
@@ -91,7 +92,7 @@
         <b>Share audio</b> — send an audio file to Mumli from any app.\n
         <b>Phone speech engine</b> — select Mumli in Settings → System → Languages → Speech, and every app that dictates uses it offline.\n\n
         Audio and text never leave this device. Models live in the app\'s private folder and survive updates.\n\n
-        Free software (GPL-3.0-or-later). Engine and models: tinyasr by dkaraush, trained mainly on YODAS v3 (CC BY 3.0). Voice detection: Silero VAD (MIT).\n
+        Free software (GPL-3.0-or-later). Engine and models: tinyasr by dkaraush, trained mainly on YODAS v3 (CC BY 3.0). Voice detection: Silero VAD (MIT). Recordings: libopus (BSD-3-Clause).\n
         Source code: github.com/yshalsager/mumli
     </string>
     <string name="stt_hint">Choose Mumli in the list. Being installed is not enough — it has to be selected.</string>
@@ -103,10 +104,20 @@
     <string name="play">Play</string>
     <string name="play_time">%1$s / %2$s</string>
     <string name="pause">Pause</string>
+    <string name="recording_quality">Recording quality</string>
+    <string name="recording_quality_current">Recording quality: %1$s</string>
+    <string name="quality_small">Small</string>
+    <string name="quality_standard">Standard</string>
+    <string name="quality_high">High</string>
+    <string name="quality_choice">%1$s · about %2$d MB per hour</string>
+    <string name="recording_as">Recording · %1$s…</string>
     <string name="share_audio">Share audio</string>
     <string name="delete_recording">Delete this saved recording?</string>
     <string name="work_cancelled">Processing cancelled when the app left the screen. Saved recordings are kept.</string>
-    <string name="capture_interrupted">Capture stopped as the screen changed. Recorded audio is kept in Saved recordings; Live saves its finished text.</string>
+    <string name="capture_interrupted">Live captions stopped as the screen changed; their finished text is saved.</string>
+    <string name="error_audio_kept">%1$s — audio kept in Saved recordings</string>
+    <string name="recording_channel">Recording</string>
+    <string name="recording_notice">Keeps recording with the screen off. Tap to open Mumli.</string>
     <string name="voice_help">Enable once in Settings, then choose Mumli Voice Input from the keyboard switcher while editing. It listens only after you tap Start.</string>
     <string name="preparing_export">Preparing a saved copy…</string>
     <string name="export_failed">Export failed. Open Pending text exports to retry the saved copy.</string>

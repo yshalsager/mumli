@@ -2,6 +2,7 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item android:id="@+id/menuRecordings" android:title="@string/saved_recordings" app:showAsAction="never" />
+    <item android:id="@+id/menuQuality" android:title="@string/recording_quality" app:showAsAction="never" />
     <item android:id="@+id/menuExports" android:title="@string/pending_exports" app:showAsAction="never" />
     <item android:id="@+id/menuVoice" android:title="@string/voice_enable" app:showAsAction="never" />
     <item android:id="@+id/menuStt" android:title="@string/use_as_stt" app:showAsAction="never" />
