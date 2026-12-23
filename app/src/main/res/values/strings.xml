@@ -100,6 +100,9 @@
     <string name="no_saved_recordings">No saved recordings</string>
     <string name="retry_transcription">Transcribe</string>
     <string name="save_audio">Save audio file</string>
+    <string name="play">Play</string>
+    <string name="play_time">%1$s / %2$s</string>
+    <string name="pause">Pause</string>
     <string name="share_audio">Share audio</string>
     <string name="delete_recording">Delete this saved recording?</string>
     <string name="work_cancelled">Processing cancelled when the app left the screen. Saved recordings are kept.</string>

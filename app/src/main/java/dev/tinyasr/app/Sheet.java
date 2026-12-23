@@ -14,8 +14,8 @@ import androidx.core.util.Consumer;
 final class Sheet {
     private Sheet() {}
 
-    static void show(Context context, CharSequence title, CharSequence[] labels, Consumer<Integer> onPick) {
-        BottomSheetDialog dialog = new BottomSheetDialog(context);
+    /** A padded vertical column that starts with title as an accessibility heading. */
+    static LinearLayout column(Context context, CharSequence title) {
         LinearLayout column = new LinearLayout(context);
         column.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (16 * context.getResources().getDisplayMetrics().density);
@@ -25,6 +25,25 @@ final class Sheet {
         androidx.core.view.ViewCompat.setAccessibilityHeading(heading, true);
         heading.setPadding(pad / 2, 0, pad / 2, pad / 2);
         column.addView(heading);
+        return column;
+    }
+
+    /** Shows content in a modal bottom sheet announced as title. */
+    static BottomSheetDialog dialog(Context context, CharSequence title, android.view.View content) {
+        BottomSheetDialog dialog = new BottomSheetDialog(context);
+        dialog.setContentView(content);
+        androidx.core.view.ViewCompat.setAccessibilityPaneTitle(dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet), title);
+        return dialog;
+    }
+
+    static void show(Context context, CharSequence title, CharSequence[] labels, Consumer<Integer> onPick) {
+        show(context, title, labels, onPick, null);
+    }
+
+    /** onBack runs when the sheet is dismissed without a pick (Back, swipe down, tap outside), e.g. to reopen a parent list. */
+    static void show(Context context, CharSequence title, CharSequence[] labels, Consumer<Integer> onPick, Runnable onBack) {
+        LinearLayout column = column(context, title);
+        BottomSheetDialog[] shown = new BottomSheetDialog[1];
         for (int i = 0; i < labels.length; i++) {
             final int index = i;
             MaterialButton row = new MaterialButton(context, null, androidx.appcompat.R.attr.borderlessButtonStyle);
@@ -32,13 +51,13 @@ final class Sheet {
             row.setSingleLine(false);
             row.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
             row.setMinHeight((int) (48 * context.getResources().getDisplayMetrics().density));
-            row.setOnClickListener(v -> { dialog.dismiss(); onPick.accept(index); });
+            row.setOnClickListener(v -> { shown[0].dismiss(); onPick.accept(index); });
             column.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         android.widget.ScrollView scroll = new android.widget.ScrollView(context);
         scroll.addView(column);
-        dialog.setContentView(scroll);
-        androidx.core.view.ViewCompat.setAccessibilityPaneTitle(dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet), title);
-        dialog.show();
+        shown[0] = dialog(context, title, scroll);
+        if (onBack != null) shown[0].setOnCancelListener(cancelled -> onBack.run());
+        shown[0].show();
     }
 }

@@ -99,6 +99,9 @@
     <string name="no_saved_recordings">لا توجد تسجيلات محفوظة</string>
     <string name="retry_transcription">تفريغ</string>
     <string name="save_audio">حفظ ملف الصوت</string>
+    <string name="play">تشغيل</string>
+    <string name="play_time">%1$s / %2$s</string>
+    <string name="pause">إيقاف مؤقت</string>
     <string name="share_audio">مشاركة الصوت</string>
     <string name="delete_recording">حذف هذا التسجيل المحفوظ؟</string>
     <string name="work_cancelled">أُلغيت المعالجة عند مغادرة التطبيق للشاشة. التسجيلات المحفوظة باقية.</string>
