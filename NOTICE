@@ -31,7 +31,13 @@
    per-source attribution. Voice activity detection uses Silero VAD
    (https://github.com/snakers4/silero-vad, MIT License).
 
-5. Android libraries: Material Components for Android, AndroidX (Apache-2.0).
+5. libopus 1.6.1 (https://opus-codec.org, BSD-3-Clause; see
+   third_party/opus/COPYING) encodes recordings as Ogg Opus. Vendored from the
+   release tarball (SHA-256 6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1)
+   without its tests, docs, autotools/meson scripts and neural-network
+   sources and weights (unused: only the encoder is built, with DRED/OSCE off).
+
+6. Android libraries: Material Components for Android, AndroidX (Apache-2.0).
 
 Mumli itself, its UI and its Java/JNI glue: Copyright (C) 2026 Mumli
 contributors, GPL-3.0-or-later. The combined work is distributed under
