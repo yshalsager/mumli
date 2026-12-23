@@ -478,15 +478,18 @@ public final class SmokeInstrumentation extends Instrumentation {
                 } catch (ReflectiveOperationException error) { throw new RuntimeException(error); }
             });
             savePickerState(target, activity);
+            testPrefs.setNotificationsAsked(); // the permission dialog would cover the screen
             runOnMainSync(() -> activity.findViewById(R.id.rec).performClick());
-            captureBarrier(activity);
-            java.lang.reflect.Field recorder = MainActivity.class.getDeclaredField("recorder"); recorder.setAccessible(true);
-            java.lang.reflect.Field recordingFile = WavRecorder.class.getDeclaredField("file"); recordingFile.setAccessible(true);
-            check(((WavRecorder) recorder.get(activity)).isRecording(), "microphone did not start");
-            captured = (File) recordingFile.get(recorder.get(activity));
             deadline = android.os.SystemClock.elapsedRealtime() + 5000;
-            while (captured.length() <= 44 && android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(20);
-            check(captured.length() > 44, "microphone delivered no PCM");
+            while (!RecordingService.isRecording() && android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(20);
+            check(RecordingService.isRecording(), "microphone did not start");
+            java.lang.reflect.Field recorder = RecordingService.class.getDeclaredField("recorder"); recorder.setAccessible(true);
+            java.lang.reflect.Field recordingFile = OpusRecorder.class.getDeclaredField("file"); recordingFile.setAccessible(true);
+            captured = (File) recordingFile.get(recorder.get(null));
+            long headers = captured.length();
+            deadline = android.os.SystemClock.elapsedRealtime() + 5000;
+            while (captured.length() <= headers && android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(20);
+            check(captured.length() > headers, "microphone delivered no audio");
             runOnMainSync(() -> activity.startActivity(new android.content.Intent()
                     .setClassName(getContext().getPackageName(), CoverActivity.class.getName())));
             check(paused.await(10, java.util.concurrent.TimeUnit.SECONDS), "cover did not pause MainActivity");
@@ -497,8 +500,11 @@ public final class SmokeInstrumentation extends Instrumentation {
             check(!(boolean) visible.get(activity), "MainActivity never stopped");
             runOnMainSync(() -> {});
             captureBarrier(activity);
-            check(!((WavRecorder) recorder.get(activity)).isRecording(), "hidden Activity retained microphone");
-            WavRecorder.recover(captured);
+            check(RecordingService.isRecording(), "recording stopped when the screen was hidden");
+            runOnMainSync(() -> RecordingService.stop(target, false, null));
+            deadline = android.os.SystemClock.elapsedRealtime() + 10000;
+            while (RecordingService.active && android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(20);
+            check(!RecordingService.active, "recording did not stop");
             java.util.concurrent.CountDownLatch modelDone=new java.util.concurrent.CountDownLatch(1);
             ModelStore.submit(target,()->{
                 try(InputStream in=new FileInputStream(pack)){ModelStore.copyBounded(in,latePack);}
@@ -519,7 +525,7 @@ public final class SmokeInstrumentation extends Instrumentation {
                 } catch(ReflectiveOperationException error){throw new RuntimeException(error);}
             });
             check(creations.get() == 1, "external launch created a second native owner Activity");
-            check(!((WavRecorder) recorder.get(activity)).isRecording(), "returning restarted capture automatically");
+            check(!RecordingService.isRecording(), "returning restarted capture automatically");
             check(testPrefs.saveResult("retained transcript", "File"), "persist recreation fixture");
             waitForIdleSync();
             runOnMainSync(activity::recreate);
