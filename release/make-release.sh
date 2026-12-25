@@ -67,10 +67,14 @@ sign app/build/outputs/apk/full/release/app-full-release.apk mumli-full.apk
 if [ -n "${SIGNING_KEYSTORE:-}" ]; then
     aab="$assets/mumli-full.aab"
     cp app/build/outputs/bundle/fullRelease/app-full-release.aab "$aab"
+    # Gradle signs release builds with the debug key; Play rejects a bundle with two signers.
+    zip -q -d "$aab" 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.EC' 'META-INF/MANIFEST.MF' || true
     jarsigner -sigalg SHA256withRSA -digestalg SHA-256 \
         -keystore "$SIGNING_KEYSTORE" -storepass:env SIGNING_PASSWORD -keypass:env SIGNING_KEY_PASSWORD \
         "$aab" "$SIGNING_KEY_ALIAS" >/dev/null
     jarsigner -verify "$aab" | head -1
+    signers=$(unzip -Z1 "$aab" 'META-INF/*.SF' | wc -l)
+    [ "$signers" -eq 1 ] || { echo "aab has $signers signers, expected 1" >&2; exit 1; }
 fi
 
 echo "==> model packs"
