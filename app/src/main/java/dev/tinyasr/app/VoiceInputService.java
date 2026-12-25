@@ -64,7 +64,8 @@ public class VoiceInputService extends InputMethodService {
         android.content.Context themed = new android.view.ContextThemeWrapper(this, R.style.AppTheme);
         View view = getLayoutInflater().cloneInContext(themed).inflate(R.layout.voice_input, new android.widget.FrameLayout(this), false);
         if (Build.VERSION.SDK_INT >= 26) {
-            getWindow().getWindow().setNavigationBarColor(getColor(R.color.surface));
+            // Android 15+ draws the bar transparent over the keyboard, so the color only matters before it.
+            if (Build.VERSION.SDK_INT < 35) getWindow().getWindow().setNavigationBarColor(getColor(R.color.surface));
             androidx.core.view.WindowCompat.getInsetsController(getWindow().getWindow(), view).setAppearanceLightNavigationBars(
                     (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) != android.content.res.Configuration.UI_MODE_NIGHT_YES);
         }
