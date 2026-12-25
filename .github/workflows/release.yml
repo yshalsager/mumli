@@ -14,18 +14,18 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           packages: ''
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5 # v6+ caching is proprietary; v5 is MIT
         with:
           gradle-version: '9.6.1'
 
@@ -51,7 +51,7 @@ jobs:
         run: release/make-release.sh "${GITHUB_REF_NAME#v}"
 
       - name: Keep the bundle for the Play job
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: play
           path: |
@@ -64,9 +64,9 @@ jobs:
     needs: release
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: play
           path: play
@@ -89,7 +89,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.yshalsager.mumli
           releaseFiles: play/release/assets-*/mumli-full.aab
-          track: production
+          tracks: production
           # shortcut: a draft to roll out by hand in Play Console; switch to completed once one run looks right.
           status: draft
           whatsNewDirectory: ${{ steps.play.outputs.notes }}

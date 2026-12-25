@@ -18,19 +18,19 @@ jobs:
           - api: 36
             target: google_apis_ps16k
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       # The runner image already has the SDK; the action's default 'tools' package no longer exists.
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           packages: ''
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5 # v6+ caching is proprietary; v5 is MIT
         with:
           gradle-version: '9.6.1'
 
@@ -101,7 +101,7 @@ jobs:
 
       - name: Keep the Android test report when the emulator run fails
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-test-report-api${{ matrix.api }}-${{ matrix.target }}
           path: |
