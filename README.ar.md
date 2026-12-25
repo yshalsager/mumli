@@ -10,7 +10,9 @@
 
 ## التنزيل
 
-الملفات الموقّعة (APK) في [أحدث إصدار](https://github.com/yshalsager/mumli/releases/latest).
+<a href="https://play.google.com/store/apps/details?id=com.yshalsager.mumli&hl=ar"><img alt="احصل عليه من Google Play" src="https://play.google.com/intl/en_us/badges/static/images/badges/ar_badge_web_generic.png" height="80"></a>
+
+النسخة الكاملة على Google Play. والملفات الموقّعة (APK) في [أحدث إصدار](https://github.com/yshalsager/mumli/releases/latest).
 
 | النسخة | النماذج |
 |---|---|

@@ -20,7 +20,9 @@ Captions while you speak · transcribe audio files · offline dictation provider
 
 ## Download
 
-Signed APKs are on the [latest release](https://github.com/yshalsager/mumli/releases/latest). Application ID `com.yshalsager.mumli` (`.small` for the small build); versioning starts at **1.0**. Earlier TinyASR experiments are not an upgrade or migration path.
+<a href="https://play.google.com/store/apps/details?id=com.yshalsager.mumli"><img alt="Get it on Google Play" src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" height="80"></a>
+
+Google Play has the full build. Signed APKs are on the [latest release](https://github.com/yshalsager/mumli/releases/latest). Application ID `com.yshalsager.mumli` (`.small` for the small build); versioning starts at **1.0**. Earlier TinyASR experiments are not an upgrade or migration path.
 
 | Build | Models |
 |---|---|
