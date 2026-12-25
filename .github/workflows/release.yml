@@ -90,7 +90,6 @@ jobs:
           packageName: com.yshalsager.mumli
           releaseFiles: play/release/assets-*/mumli-full.aab
           tracks: production
-          # shortcut: a draft to roll out by hand in Play Console; switch to completed once one run looks right.
-          status: draft
+          status: completed
           whatsNewDirectory: ${{ steps.play.outputs.notes }}
           mappingFile: play/app/build/outputs/mapping/fullRelease/mapping.txt
