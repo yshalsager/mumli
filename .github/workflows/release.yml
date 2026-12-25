@@ -1,7 +1,8 @@
 name: release
 
 # Push a tag like v1.0 (it must match versionName in app/build.gradle) to build,
-# sign with the keystore in repository secrets, and publish a GitHub release.
+# sign with the keystore in repository secrets, publish a GitHub release, and
+# upload the .aab to Google Play with fastlane/metadata/android/*/changelogs/<versionCode>.txt.
 on:
   push:
     tags: ['v*']
@@ -48,3 +49,48 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
           GH_TOKEN: ${{ github.token }}
         run: release/make-release.sh "${GITHUB_REF_NAME#v}"
+
+      - name: Keep the bundle for the Play job
+        uses: actions/upload-artifact@v4
+        with:
+          name: play
+          path: |
+            release/assets-*/mumli-full.aab
+            app/build/outputs/mapping/fullRelease/mapping.txt
+          if-no-files-found: error
+
+  # Separate so that "Re-run failed jobs" retries only the upload, with the same signed bundle.
+  play:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: play
+          path: play
+
+      - name: Play release notes
+        id: play
+        run: |
+          code=$(sed -n 's/^ *versionCode \([0-9]*\)$/\1/p' app/build.gradle)
+          notes="$RUNNER_TEMP/whatsnew"
+          mkdir -p "$notes"
+          # The fastlane folder names are Play's locales (en-US, ar); a missing changelog fails here.
+          for dir in fastlane/metadata/android/*/; do
+            cp "${dir}changelogs/$code.txt" "$notes/whatsnew-$(basename "$dir")"
+          done
+          echo "notes=$notes" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to Google Play
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.yshalsager.mumli
+          releaseFiles: play/release/assets-*/mumli-full.aab
+          track: production
+          # shortcut: a draft to roll out by hand in Play Console; switch to completed once one run looks right.
+          status: draft
+          whatsNewDirectory: ${{ steps.play.outputs.notes }}
+          mappingFile: play/app/build/outputs/mapping/fullRelease/mapping.txt
