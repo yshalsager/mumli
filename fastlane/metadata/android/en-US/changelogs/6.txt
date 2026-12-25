@@ -1,0 +1,3 @@
+Updated speech engine.
+Auto language: Mumli now listens to the first seconds of speech, picks the language, then transcribes the whole recording in it.
+Live no longer drops words while Auto is picking the language.
