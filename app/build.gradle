@@ -53,6 +53,8 @@ android {
             if (project.hasProperty('testX86')) proguardFiles 'proguard-test-rules.pro'
             // Local builds use the development certificate; publication stays license-gated.
             signingConfig = signingConfigs.debug
+            // Native symbol tables ride in the .aab for Play's crash and ANR reports; installed APKs stay stripped.
+            ndk { debugSymbolLevel 'SYMBOL_TABLE' }
         }
     }
 
