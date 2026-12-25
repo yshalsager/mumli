@@ -751,7 +751,8 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         }
         // Drop the chunk instead of queueing without bound: if the recognizer
         // falls behind real time, old audio is worth less than staying live.
-        if (liveQueued.get() > 8) {
+        // 5 s, as for captions: Auto replays the seconds it held to detect the language.
+        if (liveQueued.get() > 50) {
             return;
         }
         liveQueued.incrementAndGet();
