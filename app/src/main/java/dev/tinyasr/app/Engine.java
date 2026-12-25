@@ -36,6 +36,19 @@ public final class Engine {
     public long models() { return models; }
     public String[] langs() { return langs; }
 
+    /** The language detector for Auto (0 if unavailable), loaded on first use. Engine thread only. */
+    long lid(android.content.Context context) {
+        if (lid != 0 || lidFailed) return lid;
+        long h = TinyAsr.nativeLidLoadAsset(context.getAssets());
+        if (h != 0 && !TinyAsr.nativeLidSetVad(h, ModelStore.vadFile().getAbsolutePath())) {
+            android.util.Log.w("tinyasr", "detector VAD unavailable; detecting on raw audio");
+        }
+        if (h == 0) { lidFailed = true; android.util.Log.w("tinyasr", "language detector unavailable; Auto uses the first language"); }
+        return lid = h;
+    }
+    private long lid;
+    private boolean lidFailed;
+
     private final ExecutorService thread = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "tinyasr-engine"); t.setDaemon(true); return t;
     });
@@ -102,6 +115,7 @@ public final class Engine {
                 models = 0;
                 loadedPath = null;
                 langs = null;
+                if (lid != 0) { TinyAsr.nativeLidFree(lid); lid = 0; }
             }
             if (after != null) {
                 after.run();

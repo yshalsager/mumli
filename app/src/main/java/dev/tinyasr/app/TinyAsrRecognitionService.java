@@ -433,7 +433,7 @@ public class TinyAsrRecognitionService extends RecognitionService {
         }
 
         private void startSession(ModelCatalog.Match match) {
-            session = TinyAsr.nativeSessionNew(models, match.language, match.language, 0);
+            session = TinyAsr.nativeSessionNew(models, match.language, 0, 0);
             if (session == 0) throw new IllegalStateException("cannot create dictation session");
         }
 

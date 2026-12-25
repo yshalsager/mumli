@@ -1451,10 +1451,6 @@ fn file_langs(w: &Tensors, n: usize) -> R<Vec<LangInfo>> {
 }
 
 impl Model {
-    /// The place of the language with this code (any case) among the model's (None: the model has no such language).
-    pub fn lang_index(&self, code: &str) -> Option<usize> {
-        self.langs.iter().position(|l| l.code.eq_ignore_ascii_case(code))
-    }
 }
 
 /// Most tokens emitted on one encoder frame in greedy search (from the MAX_SYMBOLS env var in std builds).

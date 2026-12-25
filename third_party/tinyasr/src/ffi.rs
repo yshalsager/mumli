@@ -41,10 +41,20 @@ unsafe fn text<'a>(p: *const c_char) -> &'a str {
     unsafe { CStr::from_ptr(p) }.to_str().unwrap_or("")
 }
 
-/// A comma-separated list of language codes ("en,ru"); null or empty: all.
-/// # Safety: p is null or a NUL-terminated string.
-unsafe fn langs<'a>(p: *const c_char) -> Vec<&'a str> {
-    unsafe { text(p) }.split(',').map(str::trim).filter(|c| !c.is_empty()).collect()
+/// The reason of a failure, NUL-terminated, cut to fit (at a character's start).
+/// # Safety: err is null or has err_len bytes.
+unsafe fn put_err(e: &str, err: *mut c_char, err_len: usize) {
+    if err.is_null() || err_len == 0 {
+        return;
+    }
+    let mut n = e.len().min(err_len - 1);
+    while !e.is_char_boundary(n) {
+        n -= 1;
+    }
+    unsafe {
+        core::ptr::copy_nonoverlapping(e.as_ptr(), err as *mut u8, n);
+        *err.add(n) = 0;
+    }
 }
 
 /// The model's NUL-terminated copy of a language code (lives as long as the models).
@@ -139,7 +149,7 @@ fn words(ws: &[Word], o: &mut String) {
 }
 
 /// Events as a JSON array: {"type": "commit", "words": [...]}, {"type": "partial", "open": [...], "tail": [...]},
-/// {"type": "language", "lang": "en"}, {"type": "eou", "at": s, "p": P}; a word is {"text", "start", "end"} plus "join": true when it is written without a
+/// {"type": "eou", "at": s, "p": P}; a word is {"text", "start", "end"} plus "join": true when it is written without a
 /// space before it (Khmer syllables, Chinese characters).
 pub fn events_json(ev: &[Event]) -> String {
     let mut o = String::from("[");
@@ -163,11 +173,6 @@ pub fn events_json(ev: &[Event]) -> String {
                 words(open, &mut o);
                 o.push_str(",\"tail\":");
                 words(tail, &mut o);
-                o.push('}');
-            }
-            Event::Language(l) => {
-                o.push_str("{\"type\":\"language\",\"lang\":");
-                esc(l, &mut o);
                 o.push('}');
             }
             Event::Eou { at, p } => {
@@ -213,14 +218,8 @@ pub unsafe extern "C" fn tinyasr_load(
     match r {
         Ok(m) => Box::into_raw(Box::new(m)),
         Err(e) => {
-            if !err.is_null() && err_len > 0 {
-                let n = e.len().min(err_len - 1);
-                // SAFETY: err has err_len bytes.
-                unsafe {
-                    core::ptr::copy_nonoverlapping(e.as_ptr(), err as *mut u8, n);
-                    *err.add(n) = 0;
-                }
-            }
+            // SAFETY: err is null or has err_len bytes.
+            unsafe { put_err(e, err, err_len) };
             core::ptr::null_mut()
         }
     }
@@ -252,14 +251,8 @@ pub unsafe extern "C" fn tinyasr_load_file(
     match r {
         Ok(m) => Box::into_raw(Box::new(m)),
         Err(e) => {
-            if !err.is_null() && err_len > 0 {
-                let n = e.len().min(err_len - 1);
-                // SAFETY: err has err_len bytes.
-                unsafe {
-                    core::ptr::copy_nonoverlapping(e.as_ptr(), err as *mut u8, n);
-                    *err.add(n) = 0;
-                }
-            }
+            // SAFETY: err is null or has err_len bytes.
+            unsafe { put_err(e, err, err_len) };
             core::ptr::null_mut()
         }
     }
@@ -284,14 +277,8 @@ pub unsafe extern "C" fn tinyasr_set_para_file(
     match m.set_para_file(path) {
         Ok(()) => 1,
         Err(e) => {
-            if !err.is_null() && err_len > 0 {
-                let n = e.len().min(err_len - 1);
-                // SAFETY: err has err_len bytes.
-                unsafe {
-                    core::ptr::copy_nonoverlapping(e.as_ptr(), err as *mut u8, n);
-                    *err.add(n) = 0;
-                }
-            }
+            // SAFETY: err is null or has err_len bytes.
+            unsafe { put_err(e, err, err_len) };
             0
         }
     }
@@ -316,14 +303,8 @@ pub unsafe extern "C" fn tinyasr_set_para(
     match m.set_para(data) {
         Ok(()) => 1,
         Err(e) => {
-            if !err.is_null() && err_len > 0 {
-                let n = e.len().min(err_len - 1);
-                // SAFETY: err has err_len bytes.
-                unsafe {
-                    core::ptr::copy_nonoverlapping(e.as_ptr(), err as *mut u8, n);
-                    *err.add(n) = 0;
-                }
-            }
+            // SAFETY: err is null or has err_len bytes.
+            unsafe { put_err(e, err, err_len) };
             0
         }
     }
@@ -420,17 +401,18 @@ pub unsafe extern "C" fn tinyasr_lang(m: *const Models, i: u32) -> *const c_char
     unsafe { m.as_ref() }.and_then(|m| m.asr.langs.get(i as usize)).map_or(core::ptr::null(), |l| l.code0.as_ptr() as *const c_char)
 }
 
-/// A live session. `langs`: the languages to recognize in, comma-separated ("en,ru"; null or "": all). One fixes the
-/// language; with several the recognizer picks among them, starting from `start_lang` (may be null). `clock`: a monotonic clock in seconds, or null (re-decode time is then estimated).
+/// A live session. `lang`: the one language to recognize in (see `Session::new`). Null with the
+/// reason in `err` for no language (null or ""), a list, or a language the model lacks. `clock`: a monotonic clock in seconds, or null (re-decode time is then estimated).
 /// `beam`: beam width of the full-context passes (0: the default, 4; 1: greedy). `low_cpu`: non-zero to save CPU on low/mid-range devices.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tinyasr_session_new(
     m: *const Models,
-    lang_list: *const c_char,
-    start_lang: *const c_char,
+    lang: *const c_char,
     clock: Option<extern "C" fn() -> f64>,
     beam: u32,
     low_cpu: i32,
+    err: *mut c_char,
+    err_len: usize,
 ) -> *mut CSession {
     // SAFETY: m is null or came from tinyasr_load and outlives the session (the caller's contract).
     let Some(m): Option<&'static Models> = (unsafe { m.as_ref() }) else {
@@ -441,13 +423,17 @@ pub unsafe extern "C" fn tinyasr_session_new(
         opt.beam = beam as usize;
     }
     opt.low_cpu = low_cpu != 0;
-    // SAFETY: null or NUL-terminated strings.
-    opt.start_lang = unsafe { text(start_lang) }.into();
     if let Some(c) = clock {
         opt.clock = Some(Box::new(move || c()));
     }
-    let s = Session::new(m, &unsafe { langs(lang_list) }, opt);
-    Box::into_raw(Box::new(CSession { m, s, out: Vec::new() }))
+    // SAFETY: lang is null or NUL-terminated; err is null or has err_len bytes.
+    match Session::new(m, unsafe { text(lang) }, opt) {
+        Ok(s) => Box::into_raw(Box::new(CSession { m, s, out: Vec::new() })),
+        Err(e) => {
+            unsafe { put_err(&e, err, err_len) };
+            core::ptr::null_mut()
+        }
+    }
 }
 
 /// Feed n samples (16 kHz); returns the events (JSON array).
@@ -509,16 +495,22 @@ pub unsafe extern "C" fn tinyasr_session_free(s: *mut CSession) {
 }
 
 /// A recorded file, fed in chunks (16 kHz mono float) via `tinyasr_file_push` and ended with `tinyasr_file_finish`.
-/// `langs` and `beam` as for sessions.
+/// `lang` (exactly one), `beam` and `err` as for sessions.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinyasr_file_new(m: *const Models, lang_list: *const c_char, beam: u32) -> *mut CFile {
-    // SAFETY: m is null or came from tinyasr_load and outlives the file; lang_list is null or a C string.
+pub unsafe extern "C" fn tinyasr_file_new(m: *const Models, lang: *const c_char, beam: u32, err: *mut c_char, err_len: usize) -> *mut CFile {
+    // SAFETY: m is null or came from tinyasr_load and outlives the file.
     let Some(m): Option<&'static Models> = (unsafe { m.as_ref() }) else {
         return core::ptr::null_mut();
     };
     let beam = if beam > 0 { beam as usize } else { crate::DEFAULT_BEAM };
-    let f = Transcription::new(m, &unsafe { langs(lang_list) }, beam);
-    Box::into_raw(Box::new(CFile { m, f, out: Vec::new() }))
+    // SAFETY: lang is null or NUL-terminated; err is null or has err_len bytes.
+    match Transcription::new(m, unsafe { text(lang) }, beam) {
+        Ok(f) => Box::into_raw(Box::new(CFile { m, f, out: Vec::new() })),
+        Err(e) => {
+            unsafe { put_err(&e, err, err_len) };
+            core::ptr::null_mut()
+        }
+    }
 }
 
 /// Set context biasing for a file transcription from raw text (any may be NULL/empty):

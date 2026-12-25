@@ -8,6 +8,8 @@
 
 **Full Benchmark**: https://dkaraush.github.io/tinyasr/benchmark.html
 
+<img src="benchmark.svg" width="1160">
+
 ### Features
 
 - **Tiny download & memory footprint**: ~30–38 MiB gzipped models (~40–46 MB loaded in RAM, INT4 weights kept quantized in memory, streaming `.tzf` load and chunked sliding-window file transcription) covering 75 languages and script variants.

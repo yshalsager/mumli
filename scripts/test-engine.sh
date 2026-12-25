@@ -4,13 +4,16 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/android/util" "$tmp/dev/tinyasr/app"
+mkdir -p "$tmp/android/util" "$tmp/android/content/res" "$tmp/dev/tinyasr/app"
+printf '%s\n' 'package android.content.res; public class AssetManager {}' > "$tmp/android/content/res/AssetManager.java"
+printf '%s\n' 'package android.content; public class Context { public android.content.res.AssetManager getAssets() { return null; } }' > "$tmp/android/content/Context.java"
 cat > "$tmp/android/util/Log.java" <<'JAVA'
 package android.util;
 public class Log {
     public static int errors;
     public static Throwable last;
     public static boolean failNext;
+    public static int w(String tag, String message) { return 0; }
     public static int e(String tag, String message, Throwable error) {
         errors++; last = error;
         if (failNext) { failNext = false; throw new AssertionError("logger failed"); }
@@ -36,6 +39,9 @@ final class TinyAsr {
     static void nativeFree(long handle) { thread(); frees++; }
     static int nativeLangCount(long handle) { thread(); return 1; }
     static String nativeLang(long handle, int index) { thread(); return "ar"; }
+    static long nativeLidLoadAsset(android.content.res.AssetManager assets) { thread(); return 0; }
+    static boolean nativeLidSetVad(long lid, String vad) { thread(); return false; }
+    static void nativeLidFree(long lid) { thread(); }
 }
 JAVA
 cat > "$tmp/dev/tinyasr/app/ModelStore.java" <<'JAVA'
@@ -137,6 +143,6 @@ public class EngineTest {
     }
 }
 JAVA
-javac -d "$tmp/classes" "$tmp/android/util/Log.java" "$tmp/dev/tinyasr/app/"*.java \
+javac -d "$tmp/classes" "$tmp/android/util/Log.java" "$tmp/android/content/Context.java" "$tmp/android/content/res/AssetManager.java" "$tmp/dev/tinyasr/app/"*.java \
     "$root/app/src/main/java/dev/tinyasr/app/Engine.java"
 java -ea -cp "$tmp/classes" dev.tinyasr.app.EngineTest

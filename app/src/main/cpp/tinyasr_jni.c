@@ -80,6 +80,12 @@ static char *dup_utf(JNIEnv *env, jstring s) {
     return d;
 }
 
+static void throw_state(JNIEnv *env, const char *message) {
+    if ((*env)->ExceptionCheck(env)) return;
+    jclass exception = (*env)->FindClass(env, "java/lang/IllegalStateException");
+    if (exception != NULL) (*env)->ThrowNew(env, exception, message);
+}
+
 extern int32_t tinyasr_validate(const uint8_t *data, size_t len, int32_t vad);
 
 JNIEXPORT jboolean JNICALL
@@ -120,10 +126,7 @@ Java_dev_tinyasr_app_TinyAsr_nativeLoadPaths(JNIEnv *env, jclass clazz,
     }
     free(mb);
     free(vb);
-    if (m == NULL && !(*env)->ExceptionCheck(env)) {
-        jclass exception = (*env)->FindClass(env, "java/lang/IllegalStateException");
-        if (exception != NULL) (*env)->ThrowNew(env, exception, err);
-    }
+    if (m == NULL) throw_state(env, err);
     if (m != NULL) {
         int big = pin_to_big_cores();
         int t = threads;
@@ -240,29 +243,169 @@ Java_dev_tinyasr_app_TinyAsr_nativeLidPredict(JNIEnv *env, jclass clazz, jlong m
     return out;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_dev_tinyasr_app_TinyAsr_nativeLidSetVad(JNIEnv *env, jclass clazz, jlong model, jstring vadPath) {
+    (void)clazz;
+    if (model == 0) return JNI_FALSE;
+    char *p = dup_utf(env, vadPath);
+    size_t n = 0;
+    uint8_t *bytes = read_file(p, &n);
+    free(p);
+    int rc = bytes == NULL ? -1 : tinylid_set_vad((TinylidModel *)(intptr_t)model, bytes, n);
+    free(bytes);
+    return rc == 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+/* ---- recognitions --------------------------------------------------------
+ * tinyasr recognizes in exactly one language. Given several ("en,ru,uk", Auto), a recognition holds its audio
+ * until tinylid hears which one is spoken, then starts the recognizer in it and hands over the held audio first.
+ * Without a detector, or without speech by the limit, it takes the first.
+ */
+
+#define RATE 16000
+#define LIVE_FIRST (2 * RATE)  /* live: first try once this much is held, */
+#define LIVE_EVERY RATE        /* then again after each further second, */
+#define LIVE_SURE (5 * RATE)   /* before this, only a confident answer counts (replaying more lags Live), */
+#define LIVE_LIMIT (30 * RATE) /* up to what tinylid hears at most */
+#define FILE_HELD (60 * RATE)  /* files: "a minute from the start is enough" (tinylid.h) */
+
+typedef struct {
+    const tinyasr_models *m;
+    const TinylidModel *lid;
+    uint32_t beam;
+    int file;
+    void *r;          /* tinyasr_session or tinyasr_file; NULL until the language is known */
+    char *candidates; /* while held */
+    float *held;
+    size_t n, cap, next_try;
+    char *events; /* a session's events for the held audio, joined; valid until the next call */
+    size_t events_len;
+} recognition;
+
+/* Appends one JSON event array's items to x->events (itself an array). */
+static void events_add(recognition *x, const char *json) {
+    size_t n = json == NULL ? 0 : strlen(json);
+    if (n <= 2) return;
+    char *grown = realloc(x->events, x->events_len + n + 1);
+    if (grown == NULL) return;
+    x->events = grown;
+    if (x->events_len == 0) memcpy(x->events, json, n + 1);
+    else {
+        x->events[x->events_len - 1] = ',';             /* "[a" + ",b]" */
+        memcpy(x->events + x->events_len, json + 1, n);
+        n -= 1;
+    }
+    x->events_len += n;
+}
+
+static void *recognizer_new(recognition *x, const char *lang, char *err, size_t err_len) {
+    return x->file ? (void *)tinyasr_file_new(x->m, lang, x->beam, err, err_len)
+                   : (void *)tinyasr_session_new(x->m, lang, NULL, x->beam, 0, err, err_len);
+}
+
+static jlong recognition_new(JNIEnv *env, jlong m, jstring langs, jlong lid, jint beam, int file) {
+    if (m == 0) return 0;
+    char *l = dup_utf(env, langs);
+    if (l == NULL) { throw_state(env, "no language"); return 0; }
+    recognition *x = calloc(1, sizeof *x);
+    if (x == NULL) { free(l); throw_state(env, "out of memory"); return 0; }
+    x->m = (const tinyasr_models *)(intptr_t)m;
+    x->lid = (const TinylidModel *)(intptr_t)lid;
+    x->beam = (uint32_t)beam;
+    x->file = file;
+    char *comma = strchr(l, ',');
+    if (comma == NULL || x->lid == NULL) {
+        if (comma != NULL) *comma = '\0';
+        char err[256] = "";
+        x->r = recognizer_new(x, l, err, sizeof err);
+        free(l);
+        if (x->r == NULL) { free(x); throw_state(env, err); return 0; }
+    } else {
+        x->candidates = l;
+        x->next_try = file ? FILE_HELD : LIVE_FIRST;
+    }
+    return (jlong)(intptr_t)x;
+}
+
+/* Starts the recognizer once the language is known (or must be guessed: last), handing it the held audio.
+ * A session's events for that audio are returned; NULL if there is none or nothing started. */
+static const char *recognition_settle(recognition *x, int last) {
+    if (x->r != NULL || x->candidates == NULL) return NULL;
+    char lang[32] = "";
+    float p = 0;
+    int heard = x->n > 0 && tinylid_detect(x->lid, x->held, x->n, x->candidates, lang, sizeof lang, &p) == 1;
+    if (heard && !last && !x->file && x->n < LIVE_SURE && p < 0.8f) heard = 0;
+    if (!heard) {
+        if (!last && x->n < (x->file ? FILE_HELD : LIVE_LIMIT)) {
+            x->next_try = x->n + LIVE_EVERY;
+            return NULL;
+        }
+        char *comma = strchr(x->candidates, ',');
+        if (comma != NULL) *comma = '\0';
+        snprintf(lang, sizeof lang, "%s", x->candidates);
+    }
+    char err[256] = "";
+    x->r = recognizer_new(x, lang, err, sizeof err);
+    if (x->r == NULL) __android_log_print(ANDROID_LOG_ERROR, "tinyasr", "recognizer for %s: %s", lang, err);
+    free(x->candidates);
+    x->candidates = NULL;
+    if (x->r != NULL && x->n > 0) {
+        if (x->file) tinyasr_file_push(x->r, x->held, x->n);
+        /* In the 100 ms chunks live audio comes in: streaming output depends on them. */
+        else for (size_t at = 0; at < x->n; at += RATE / 10)
+            events_add(x, tinyasr_session_push(x->r, x->held + at, x->n - at < RATE / 10 ? x->n - at : RATE / 10));
+    }
+    free(x->held);
+    x->held = NULL;
+    x->n = x->cap = 0;
+    return x->events;
+}
+
+/* Feeds audio; a session's events are returned (NULL: none). */
+static const char *recognition_push(recognition *x, const float *pcm, size_t n) {
+    free(x->events);
+    x->events = NULL;
+    x->events_len = 0;
+    if (x->r != NULL) return x->file ? (tinyasr_file_push(x->r, pcm, n), NULL) : tinyasr_session_push(x->r, pcm, n);
+    if (x->candidates == NULL) return NULL; /* the recognizer failed to start */
+    if (x->n + n > x->cap) {
+        size_t cap = x->cap == 0 ? 4 * RATE : x->cap;
+        while (cap < x->n + n) cap *= 2;
+        float *grown = realloc(x->held, cap * sizeof *grown);
+        if (grown == NULL) return recognition_settle(x, 1); /* drops this chunk rather than all */
+        x->held = grown;
+        x->cap = cap;
+    }
+    memcpy(x->held + x->n, pcm, n * sizeof *pcm);
+    x->n += n;
+    return x->n >= x->next_try ? recognition_settle(x, 0) : NULL;
+}
+
+static void recognition_free(recognition *x) {
+    if (x == NULL) return;
+    if (x->file) tinyasr_file_free(x->r); else tinyasr_session_free(x->r);
+    free(x->candidates);
+    free(x->held);
+    free(x->events);
+    free(x);
+}
+
 /* ---- streaming ---------------------------------------------------------- */
 
 JNIEXPORT jlong JNICALL
-Java_dev_tinyasr_app_TinyAsr_nativeSessionNew(JNIEnv *env, jclass clazz, jlong m,
-                                              jstring langs, jstring startLang, jint beam) {
+Java_dev_tinyasr_app_TinyAsr_nativeSessionNew(JNIEnv *env, jclass clazz, jlong m, jstring langs, jlong lid, jint beam) {
     (void)clazz;
-    char *l = dup_utf(env, langs);
-    char *s = dup_utf(env, startLang);
-    tinyasr_session *session = tinyasr_session_new((const tinyasr_models *)(intptr_t)m,
-                                                   l, s, NULL, (uint32_t)beam, 0);
-    free(l);
-    free(s);
-    return (jlong)(intptr_t)session;
+    return recognition_new(env, m, langs, lid, beam, 0);
 }
 
 JNIEXPORT jstring JNICALL
 Java_dev_tinyasr_app_TinyAsr_nativeSessionPush(JNIEnv *env, jclass clazz, jlong s,
                                                jfloatArray pcm, jint n) {
     (void)clazz;
-    if (s == 0 || pcm == NULL || n <= 0) return NULL;
+    if (s == 0 || pcm == NULL || n <= 0 || n > (*env)->GetArrayLength(env, pcm)) return NULL;
     jfloat *p = (*env)->GetFloatArrayElements(env, pcm, NULL);
     if (p == NULL) return NULL;
-    const char *r = tinyasr_session_push((tinyasr_session *)(intptr_t)s, p, (size_t)n);
+    const char *r = recognition_push((recognition *)(intptr_t)s, p, (size_t)n);
     jstring out = r == NULL ? NULL : (*env)->NewStringUTF(env, r);
     (*env)->ReleaseFloatArrayElements(env, pcm, p, JNI_ABORT);
     return out;
@@ -271,35 +414,37 @@ Java_dev_tinyasr_app_TinyAsr_nativeSessionPush(JNIEnv *env, jclass clazz, jlong 
 JNIEXPORT jstring JNICALL
 Java_dev_tinyasr_app_TinyAsr_nativeSessionFinish(JNIEnv *env, jclass clazz, jlong s) {
     (void)clazz;
-    if (s == 0) return NULL;
-    const char *r = tinyasr_session_finish((tinyasr_session *)(intptr_t)s);
-    return r == NULL ? NULL : (*env)->NewStringUTF(env, r);
+    recognition *x = (recognition *)(intptr_t)s;
+    if (x == NULL) return NULL;
+    free(x->events);
+    x->events = NULL;
+    x->events_len = 0;
+    recognition_settle(x, 1);
+    if (x->r != NULL) events_add(x, tinyasr_session_finish(x->r));
+    return x->events == NULL ? (x->r == NULL ? NULL : (*env)->NewStringUTF(env, "[]")) : (*env)->NewStringUTF(env, x->events);
 }
 
 JNIEXPORT jstring JNICALL
 Java_dev_tinyasr_app_TinyAsr_nativeSessionLang(JNIEnv *env, jclass clazz, jlong s) {
     (void)clazz;
-    if (s == 0) return NULL;
-    const char *r = tinyasr_session_lang((const tinyasr_session *)(intptr_t)s);
+    recognition *x = (recognition *)(intptr_t)s;
+    if (x == NULL || x->r == NULL) return NULL;
+    const char *r = tinyasr_session_lang(x->r);
     return r == NULL ? NULL : (*env)->NewStringUTF(env, r);
 }
 
 JNIEXPORT void JNICALL
 Java_dev_tinyasr_app_TinyAsr_nativeSessionFree(JNIEnv *env, jclass clazz, jlong s) {
     (void)env; (void)clazz;
-    tinyasr_session_free((tinyasr_session *)(intptr_t)s);
+    recognition_free((recognition *)(intptr_t)s);
 }
 
 /* ---- recorded file (streamed in, full-context pass) -------------------- */
 
 JNIEXPORT jlong JNICALL
-Java_dev_tinyasr_app_TinyAsr_nativeFileNew(JNIEnv *env, jclass clazz, jlong m, jstring langs, jint beam) {
+Java_dev_tinyasr_app_TinyAsr_nativeFileNew(JNIEnv *env, jclass clazz, jlong m, jstring langs, jlong lid, jint beam) {
     (void)clazz;
-    if (m == 0) return 0;
-    char *l = dup_utf(env, langs);
-    tinyasr_file *f = tinyasr_file_new((const tinyasr_models *)(intptr_t)m, l, (uint32_t)beam);
-    free(l);
-    return (jlong)(intptr_t)f;
+    return recognition_new(env, m, langs, lid, beam, 1);
 }
 
 JNIEXPORT void JNICALL
@@ -308,40 +453,47 @@ Java_dev_tinyasr_app_TinyAsr_nativeFilePush(JNIEnv *env, jclass clazz, jlong f, 
     if (f == 0 || pcm == NULL || n <= 0 || n > (*env)->GetArrayLength(env, pcm)) return;
     jfloat *p = (*env)->GetFloatArrayElements(env, pcm, NULL);
     if (p == NULL) return;
-    tinyasr_file_push((tinyasr_file *)(intptr_t)f, p, (size_t)n); /* copies what it keeps */
+    recognition_push((recognition *)(intptr_t)f, p, (size_t)n); /* copies what it keeps */
     (*env)->ReleaseFloatArrayElements(env, pcm, p, JNI_ABORT);
 }
 
 JNIEXPORT void JNICALL
 Java_dev_tinyasr_app_TinyAsr_nativeFileFinish(JNIEnv *env, jclass clazz, jlong f) {
     (void)env; (void)clazz;
-    tinyasr_file_finish((tinyasr_file *)(intptr_t)f);
+    recognition *x = (recognition *)(intptr_t)f;
+    if (x == NULL) return;
+    recognition_settle(x, 1);
+    tinyasr_file_finish(x->r);
 }
 
 JNIEXPORT jstring JNICALL
 Java_dev_tinyasr_app_TinyAsr_nativeFileNext(JNIEnv *env, jclass clazz, jlong f) {
     (void)clazz;
-    if (f == 0) return NULL;
-    const char *r = tinyasr_file_next((tinyasr_file *)(intptr_t)f);
+    recognition *x = (recognition *)(intptr_t)f;
+    if (x == NULL || x->r == NULL) return NULL;
+    const char *r = tinyasr_file_next(x->r);
     return r == NULL ? NULL : (*env)->NewStringUTF(env, r);
 }
 
 JNIEXPORT jstring JNICALL
 Java_dev_tinyasr_app_TinyAsr_nativeFileLang(JNIEnv *env, jclass clazz, jlong f) {
     (void)clazz;
-    if (f == 0) return NULL;
-    const char *r = tinyasr_file_lang((const tinyasr_file *)(intptr_t)f);
+    recognition *x = (recognition *)(intptr_t)f;
+    if (x == NULL || x->r == NULL) return NULL;
+    const char *r = tinyasr_file_lang(x->r);
     return r == NULL ? NULL : (*env)->NewStringUTF(env, r);
 }
 
 JNIEXPORT jfloat JNICALL
 Java_dev_tinyasr_app_TinyAsr_nativeFileProgress(JNIEnv *env, jclass clazz, jlong f) {
     (void)env; (void)clazz;
-    return (jfloat)tinyasr_file_progress((const tinyasr_file *)(intptr_t)f);
+    recognition *x = (recognition *)(intptr_t)f;
+    if (x == NULL) return -1;
+    return x->r == NULL ? 0 : (jfloat)tinyasr_file_progress(x->r);
 }
 
 JNIEXPORT void JNICALL
 Java_dev_tinyasr_app_TinyAsr_nativeFileFree(JNIEnv *env, jclass clazz, jlong f) {
     (void)env; (void)clazz;
-    tinyasr_file_free((tinyasr_file *)(intptr_t)f);
+    recognition_free((recognition *)(intptr_t)f);
 }

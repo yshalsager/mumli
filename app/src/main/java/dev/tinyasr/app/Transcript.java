@@ -9,7 +9,6 @@ import org.json.JSONObject;
  * Events (from include/tinyasr.h):
  *   {"type":"commit","words":[{"text":..,"start":..,"end":..}]}  final words, append
  *   {"type":"partial","open":[...],"tail":[...]}                 replaces the previous partial
- *   {"type":"language","lang":"uk"}                              the recognizer switched language
  *   {"type":"eou","at":..,"p":..}                                end-of-turn probability at a pause
  */
 public final class Transcript {

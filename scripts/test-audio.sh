@@ -8,7 +8,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/dev/tinyasr/app"
 printf '%s\n' 'package dev.tinyasr.app; class Engine { static final int CHUNK_SAMPLES=1600; }' > "$tmp/dev/tinyasr/app/Engine.java"
 printf '%s\n' 'package dev.tinyasr.app; class TinyAsr {
- static int nativePinFast(){return 0;} static long nativeFileNew(long m,String l,int b){return 0;}
+ static int nativePinFast(){return 0;} static long nativeFileNew(long m,String l,long d,int b){return 0;}
  static void nativeFilePush(long f,float[]p,int n){} static void nativeFileFinish(long f){}
  static String nativeFileNext(long f){return null;} static String nativeFileLang(long f){return null;}
  static float nativeFileProgress(long f){return 0;}

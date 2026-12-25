@@ -9,6 +9,7 @@
 //! keeps its words up to the last . ? ! (else up to its longest pause) and the rest is decoded again with the next
 //! piece, as the live session does.
 
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::model::Token;
@@ -16,7 +17,7 @@ use crate::model::Token;
 use crate::session::{CAP, FR, PAD, SR, close, compress, longest_pause, open_end};
 use crate::text::{W, balance_quotes, cap, end_mark, heard_until, is_end, show_quotes, spans, trim_trail, units, words};
 use crate::vad::{CHUNK, VadState};
-use crate::{Models, Word, allowed};
+use crate::{Models, Word};
 
 /// Frames of silence that end a sentence.
 const LONG: usize = 75;
@@ -34,8 +35,7 @@ pub struct Transcription<'m> {
     vad: VadState,        // where the VAD is: its state, whether it's in speech, the global samples it has heard
     vad_in: bool,
     vad_done: usize,
-    lang: usize,
-    langs: Vec<usize>, // places among the model's languages; the recognizer picks among them for each piece
+    lang: usize, // its place among the model's languages
     beam: usize,
     open0: usize,        // global frame where the next piece starts
     ctx: usize,          // frames of left context for it
@@ -43,25 +43,26 @@ pub struct Transcription<'m> {
     ended: bool,
     last_end: f64, // end of the last word given out (s)
     para: crate::tinypar::ParaState,
-    pending: alloc::collections::VecDeque<(Vec<Word>, usize)>, // multi-piece lookahead (~4 pieces) when tinypar is bound
-    ctx_graphs: Vec<Option<crate::context::ContextGraph>>,     // per-language context biasing graphs (empty = disabled)
+    pending: alloc::collections::VecDeque<Vec<Word>>, // multi-piece lookahead (~4 pieces) when tinypar is bound
+    ctx_graph: Option<crate::context::ContextGraph>, // context biasing
     eof: bool,
 }
 
 impl<'m> Transcription<'m> {
     /// Start a chunked full-context transcription. Feed 16 kHz mono audio with [`Self::push`], call [`Self::finish`]
     /// at end-of-audio, and pull decoded pieces via [`Iterator::next`].
-    /// `langs`: as for [`crate::Session::new`] (with several, the recognizer picks for each piece).
+    /// `lang`: the one language to recognize in, as for [`crate::Session::new`] (a list is an error: choose with
+    /// [`crate::lid::Model::detect`] first).
     /// `beam`: beam width of the decoding ([`crate::DEFAULT_BEAM`]; 1: greedy, fastest).
-    pub fn new(m: &'m Models, langs: &[&str], beam: usize) -> Transcription<'m> {
-        let langs = allowed(m, langs);
-        Transcription {
+    pub fn new(m: &'m Models, lang: &str, beam: usize) -> Result<Transcription<'m>, String> {
+        let lang = m.one_lang(lang)?;
+        Ok(Transcription {
             m, audio: Vec::new(), vf: Vec::new(), base_frame: 0, total_samples: 0, audio_eof: false,
             vad: VadState::new(), vad_in: false, vad_done: 0,
-            lang: langs[0], langs, beam: beam.max(1), open0: 0, ctx: 0, eou_tried_to: 0, ended: true, last_end: 0.0,
+            lang, beam: beam.max(1), open0: 0, ctx: 0, eou_tried_to: 0, ended: true, last_end: 0.0,
             para: crate::tinypar::ParaState::new(), pending: alloc::collections::VecDeque::new(),
-            ctx_graphs: Vec::new(), eof: false,
-        }
+            ctx_graph: None, eof: false,
+        })
     }
 
     /// Bias beam search toward rare / OOV words automatically extracted from prioritized raw text sources
@@ -70,25 +71,19 @@ impl<'m> Transcription<'m> {
     /// Pass `score <= 0.0` for [`crate::DEFAULT_CONTEXT_SCORE`], or empty `sources` to clear biasing.
     pub fn set_context(&mut self, sources: &[(&str, f32)], score: f32) {
         if sources.is_empty() || sources.iter().all(|(s, w)| s.trim().is_empty() || *w <= 0.0) {
-            self.ctx_graphs.clear();
+            self.ctx_graph = None;
             return;
         }
-        let n = self.m.asr.langs.len();
-        self.ctx_graphs = (0..n)
-            .map(|l| if self.langs.contains(&l) { self.m.asr.build_context(l, sources, score) } else { None })
-            .collect();
+        self.ctx_graph = self.m.asr.build_context(self.lang, sources, score);
     }
 
     /// Bias beam search toward explicit hotword phrases. Pass empty `phrases` to clear biasing.
     pub fn set_context_phrases(&mut self, phrases: &[&str], score: f32) {
         if phrases.is_empty() {
-            self.ctx_graphs.clear();
+            self.ctx_graph = None;
             return;
         }
-        let n = self.m.asr.langs.len();
-        self.ctx_graphs = (0..n)
-            .map(|l| if self.langs.contains(&l) { self.m.asr.build_context_phrases(l, phrases, score) } else { None })
-            .collect();
+        self.ctx_graph = self.m.asr.build_context_phrases(self.lang, phrases, score);
     }
 
     /// Append a chunk of 16 kHz mono f32 samples. Ignored after [`Self::finish`].
@@ -189,7 +184,7 @@ impl<'m> Transcription<'m> {
         None
     }
 
-    /// The language's code (with several: of the last piece).
+    /// The transcription's language: the model's own code for the one given.
     pub fn lang(&self) -> &str {
         self.m.code(self.lang)
     }
@@ -226,7 +221,7 @@ impl Iterator for Transcription<'_> {
         if let Some(ref para) = m.para {
             if self.pending.is_empty() && !self.eof {
                 match m.with_threads(|| self.next_here()) {
-                    Some(w) => self.pending.push_back((w, self.lang)),
+                    Some(w) => self.pending.push_back(w),
                     None => {
                         if self.audio_eof {
                             self.eof = true;
@@ -238,11 +233,11 @@ impl Iterator for Transcription<'_> {
             }
             // a piece tinypar asks nothing about (a recording's first ~300 characters…) reads no lookahead: it's out
             // at once, the same as after the pieces below are decoded
-            let ready = self.pending.front().is_some_and(|(w, _)| !self.para.reads_lookahead(w));
+            let ready = self.pending.front().is_some_and(|w| !self.para.reads_lookahead(w));
             // Buffer up to 4 upcoming pieces (~10-16 sentences) so tinypar has rich bidirectional future context!
             while !ready && !self.eof && self.pending.len() < 5 {
                 match m.with_threads(|| self.next_here()) {
-                    Some(w) => self.pending.push_back((w, self.lang)),
+                    Some(w) => self.pending.push_back(w),
                     None => {
                         if self.audio_eof {
                             self.eof = true;
@@ -252,13 +247,13 @@ impl Iterator for Transcription<'_> {
                     }
                 }
             }
-            let (cur_w, cur_lang) = self.pending.pop_front()?;
+            let cur_w = self.pending.pop_front()?;
             let mut la_words = Vec::new();
-            for (pw, _) in &self.pending {
+            for pw in &self.pending {
                 la_words.extend_from_slice(pw);
             }
             let la_sents = crate::tinypar::ParaState::split_texts(&la_words);
-            return Some(self.para.format_piece(para, cur_w, &la_sents, m.code(cur_lang)));
+            return Some(self.para.format_piece(para, cur_w, &la_sents, m.code(self.lang)));
         }
         m.with_threads(|| self.next_here())
     }
@@ -268,12 +263,12 @@ impl Transcription<'_> {
     fn next_here(&mut self) -> Option<Vec<Word>> {
         let n = self.total_frames();
         let tail_pad = (SR / FR) as usize;
-        // one language: when the end-of-turn head ends the sentence, the piece is decoded from the encoder output the
+        // when the end-of-turn head ends the sentence, the piece is decoded from the encoder output the
         // head has just read: one encoder pass, not two. That audio ends 0.24 s into the pause, with no silence added
         // (the head needs it so: with 0.8 s more silence heard, its P falls from ~0.95 to ~0.4); the words come out
         // the same or better (FLEURS, LibriSpeech, Golos, VOA: WER within +-0.3 of decoding the piece again with the
         // silence added, no last words lost)
-        let share = self.langs.len() == 1 && self.m.asr.has_head();
+        let share = self.m.asr.has_head();
         loop {
             let Some(first) = self.speech_from(self.open0) else {
                 if !self.audio_eof && self.ctx == 0 {
@@ -336,20 +331,14 @@ impl Transcription<'_> {
             let full = !end && b >= cap_end && (b < n || !self.audio_eof); // cut short: more speech may follow
             let last = !end && self.audio_eof && b >= n; // the audio ends inside the sentence
             let a = self.open0.saturating_sub(self.ctx).max(self.base_frame);
-            let (tk, picked, map) = match pre {
-                Some((map, (enc, te))) => {
-                    let cg = self.ctx_graphs.get(self.lang).and_then(|c| c.as_ref());
-                    (self.m.asr.search(&enc, te, self.lang, self.beam, false, cg), Some(self.lang), map)
-                }
+            let cg = self.ctx_graph.as_ref();
+            let (tk, map) = match pre {
+                Some((map, (enc, te))) => (self.m.asr.search(&enc, te, self.lang, self.beam, false, cg), map),
                 None => {
                     let (x, map) = compress(self.audio_slice(a, b), self.vf_slice(a, b), a as i64);
-                    let (tk, picked) = self.m.full(&x, &self.langs, self.beam, false, &self.ctx_graphs);
-                    (tk, picked, map)
+                    (self.m.asr.full(&x, self.lang, self.beam, false, cg), map)
                 }
             };
-            if let Some(l) = picked {
-                self.lang = l;
-            }
             let tk: Vec<Token> = if map.is_empty() {
                 Vec::new()
             } else {

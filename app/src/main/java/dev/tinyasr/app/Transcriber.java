@@ -50,12 +50,12 @@ public final class Transcriber {
         if (progress != null) progress.update(decoding, percent);
     }
 
-    public static Result transcribe(long models, File audio, String lang, Cancellation cancel, Progress progress) throws Exception {
+    public static Result transcribe(long models, long lid, File audio, String lang, Cancellation cancel, Progress progress) throws Exception {
         cancel.check();
         long t0 = System.currentTimeMillis();
         TinyAsr.nativePinFast();
-        long fh = TinyAsr.nativeFileNew(models, lang, 0);
-        if (fh == 0) throw new IOException("the engine rejected language '" + lang + "'");
+        long fh = TinyAsr.nativeFileNew(models, lang, lid, 0);
+        if (fh == 0) throw new IOException("no model loaded");
         StringBuilder text = new StringBuilder();
         long[] samples = {0}, runMs = {0};
         int[] last = {-1};

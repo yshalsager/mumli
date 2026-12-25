@@ -15,6 +15,9 @@
 //! let audio_16k: Vec<f32> = vec![0.0; 16000];
 //! let probs = model.predict(&audio_16k, tinyasr::lid::Mode::Fast);
 //! for (lang, p) in model.top(&probs, 3) { println!("{lang} {p:.3}"); }
+//!
+//! // the one language to give the recognizer, of those the host can use
+//! if let Some((lang, p)) = model.detect(&audio_16k, &["en", "ru", "uz-Cyrl"]) { println!("{lang} {p:.3}"); }
 //! ```
 
 #[cfg(feature = "c-api")]
@@ -580,6 +583,28 @@ impl Model {
         restrict_probs(&self.langs, &self.sisters, probs, allowed)
     }
 
+    /// Which of `candidates` is spoken in mono 16 kHz audio, and how sure that is (its probability among them, 0..1):
+    /// the one language to hand to [`crate::Session::new`] / [`crate::Transcription::new`], which take no list.
+    /// `candidates`: codes as those take them, e.g. [`crate::Models::langs`] or the languages of all the models the
+    /// host ships; empty: every language of this model. The answer is always one of them, the likeliest, even when
+    /// the speech is in none (its probability is then low); a language outside them counts for its close ones, as
+    /// in [`Self::restrict`].
+    ///
+    /// Spelling variants sound the same, so tinylid can't tell them apart: the first listed is the answer (list the
+    /// one the user writes: only "uz-Cyrl", not every "uz-..."). A plain code for several languages gives the
+    /// one heard ("ku": "ku-Sorani" or "ku-Kurmanji").
+    ///
+    /// Only the speech is heard if the model has a VAD ([`Self::set_vad`]), and only its first 30 s: a minute from
+    /// the start of a recording is enough. None: no speech, or no candidate this model knows.
+    pub fn detect(&self, audio: &[f32], candidates: &[&str]) -> Option<(String, f32)> {
+        let speech = self.speech(audio);
+        let x = speech.as_deref().unwrap_or(audio);
+        if x.is_empty() {
+            return None;
+        }
+        pick(&self.langs, &self.sisters, &self.predict_parallel(x, Mode::Fast), candidates)
+    }
+
     /// Whisper log-mel: (frames x n_mels), frames = audio.len() / HOP.
     fn log_mel(&self, audio: &[f32]) -> Vec<f32> {
         let frames = audio.len() / HOP;
@@ -1033,6 +1058,19 @@ fn restrict_probs(langs: &[String], sisters: &[Vec<usize>], probs: &[f32], allow
     out
 }
 
+/// See [`Model::detect`]: the likeliest of `candidates`, by its code as listed.
+fn pick(langs: &[String], sisters: &[Vec<usize>], probs: &[f32], candidates: &[&str]) -> Option<(String, f32)> {
+    let probs = restrict_probs(langs, sisters, probs, candidates);
+    let listed = |l: &str| candidates.iter().copied().find(|c| allows(c, l));
+    let best = (0..probs.len().min(langs.len()))
+        .filter(|&i| if candidates.is_empty() { langs[i] != "other" && langs[i] != "nospeech" } else { listed(&langs[i]).is_some() })
+        .max_by(|&a, &b| probs[a].total_cmp(&probs[b]))?;
+    let lang = langs[best].as_str();
+    // the more exact of the two codes: "uz-Cyrl" listed for "uz", "ku-Sorani" heard for "ku"
+    let code = listed(lang).filter(|c| c.len() >= lang.len()).unwrap_or(lang);
+    Some((code.into(), probs[best]))
+}
+
 fn dot(a: &[f32], b: &[f32]) -> f32 {
     let k = a.len().min(b.len());
     let k8 = k / 8 * 8;
@@ -1069,6 +1107,29 @@ mod restrict_tests {
         assert!(p[0] > 0.29 && p[1] > 0.29 && p[2] == 0.0); // uz: to "other"
         let p = restrict_probs(&langs, &sisters, &[0.3, 0.3, 0.2, 0.2], &["ku-Sorani", "uz-Cyrl"]);
         assert!(p[0] > 0.0 && p[1] == 0.0 && p[2] > 0.0);
+    }
+
+    /// One language out, always a listed one, by a code the recognizer takes.
+    #[test]
+    fn pick_is_one_of_the_candidates() {
+        let l = langs(&["en", "ru", "uk", "uz", "sr", "ku-Sorani", "ku-Kurmanji", "other"]);
+        let s = resolve_sisters(&l, &vec![Vec::new(); 8]);
+        let code = |p: [f32; 8], c: &[&str]| pick(&l, &s, &p, c).map(|(c, _)| c);
+        let uk = [0.1, 0.2, 0.6, 0.0, 0.0, 0.0, 0.0, 0.1];
+        assert_eq!(code(uk, &["en", "ru", "uk"]).as_deref(), Some("uk"));
+        assert_eq!(code(uk, &["en", "ru"]).as_deref(), Some("ru")); // the close language
+        assert_eq!(code(uk, &["en"]).as_deref(), Some("en")); // never "other"
+        assert_eq!(code(uk, &[]).as_deref(), Some("uk"));
+        assert_eq!(code(uk, &["xx"]), None);
+        assert_eq!(code([0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0, 0.9], &[]).as_deref(), Some("uz"));
+        let uz = [0.1, 0.0, 0.0, 0.9, 0.0, 0.0, 0.0, 0.0];
+        assert_eq!(code(uz, &["en", "uz-Cyrl"]).as_deref(), Some("uz-Cyrl"));
+        assert_eq!(code(uz, &["en", "uz-Latn", "uz-Cyrl"]).as_deref(), Some("uz-Latn")); // the first listed
+        let sr = [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
+        assert_eq!(code(sr, &["sr_latn", "en"]).as_deref(), Some("sr_latn"));
+        let ku = [0.0, 0.0, 0.0, 0.0, 0.0, 0.7, 0.3, 0.0];
+        assert_eq!(code(ku, &["ku"]).as_deref(), Some("ku-Sorani"));
+        assert_eq!(code(ku, &["ku-Kurmanji", "ku-Sorani"]).as_deref(), Some("ku-Sorani"));
     }
 
     fn langs(c: &[&str]) -> Vec<String> {

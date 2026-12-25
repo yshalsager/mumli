@@ -173,8 +173,8 @@ STUBS = {
         public static float[] nativeLidPredict(long m,float[] pcm,int n,String allowed) { thread(); lidCalls++;
             assert new HashSet<>(Arrays.asList(allowed.split(","))).equals(new HashSet<>(Arrays.asList("en","ar"))):allowed;
             service.onStopListening(callback); return predictEnglish?new float[]{.96f,.02f,.02f}:new float[]{.02f,.96f,.02f}; }
-        public static long nativeSessionNew(long m,String langs,String start,int beam) { thread();
-            assert langs.equals(start); if(start.startsWith("ar"))arSessions++; long s=next++; sessions.put(s,start); parents.put(s,m); return s; }
+        public static long nativeSessionNew(long m,String start,long lid,int beam) { thread();
+            assert lid==0 && !start.contains(","); if(start.startsWith("ar"))arSessions++; long s=next++; sessions.put(s,start); parents.put(s,m); return s; }
         public static String nativeSessionPush(long s,float[] pcm,int n) { thread(); String l=sessions.get(s);
             samples.put(l,samples.getOrDefault(l,0)+n); processed+=n;
             if(cancelOnPush && processed>=19200)service.onCancel(callback);

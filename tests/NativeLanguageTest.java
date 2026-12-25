@@ -70,7 +70,7 @@ public final class NativeLanguageTest {
             System.out.printf("ASR cold load %s: %.2f ms%n", pack[1], millis(start));
             for (int i = 0; i < 2; i++) {
                 start = System.nanoTime();
-                long session = TinyAsr.nativeSessionNew(model, pack[1], pack[1], 0);
+                long session = TinyAsr.nativeSessionNew(model, pack[1], 0, 0);
                 assert session != 0;
                 assert pack[1].equalsIgnoreCase(TinyAsr.nativeSessionLang(session));
                 System.out.printf("ASR warm session %s: %.2f ms%n", pack[1], millis(start));
@@ -79,7 +79,7 @@ public final class NativeLanguageTest {
                 assert TinyAsr.nativeSessionFinish(session) != null;
                 TinyAsr.nativeSessionFree(session);
             }
-            long file = TinyAsr.nativeFileNew(model, pack[1], 0);
+            long file = TinyAsr.nativeFileNew(model, pack[1], 0, 0);
             assert file != 0;
             try {
                 float[] second = new float[16000];
@@ -90,8 +90,13 @@ public final class NativeLanguageTest {
                 assert TinyAsr.nativeFileProgress(file) >= 0 && TinyAsr.nativeFileProgress(file) <= 1;
                 assert TinyAsr.nativeFileNext(file) == null;
             } finally { TinyAsr.nativeFileFree(file); }
+            for (String bad : new String[]{"xx", ""}) {
+                try { TinyAsr.nativeSessionNew(model, bad, 0, 0); throw new AssertionError("accepted language '" + bad + "'"); }
+                catch (IllegalStateException expected) { assert expected.getMessage() != null && !expected.getMessage().isEmpty(); }
+            }
             TinyAsr.nativeFree(model);
         }
+        autoLanguage(root, vad);
         assert TinyAsr.nativeFileProgress(0) == -1;
         File[] corpus = new File(root, "build/tinyasr/models").listFiles((dir, name) -> name.endsWith(".tzf.gz"));
         assert corpus != null && corpus.length > 0;
@@ -107,5 +112,95 @@ public final class NativeLanguageTest {
         }
         System.out.println("Validated " + corpus.length + " actual upstream packs, including Chinese");
         System.out.println("Actual JNI detector/ASR load, restrict, bounds and warm-session checks passed");
+    }
+
+    /** Auto holds audio until the detector decides, then must give the same text as naming the language. */
+    private static void autoLanguage(File root, String vad) throws Exception {
+        long lid = TinyAsr.nativeLidLoad(new File(root, "app/src/main/assets/models/tinylid.bin").toString());
+        assert lid != 0 && TinyAsr.nativeLidSetVad(lid, vad);
+        long model = TinyAsr.nativeLoadPaths(new File(root, "build/native-language-test/ar.tzf").toString(), vad, 2);
+        String auto = "ar-EG,ar-Gulf";
+        // Silence: nothing to detect, so finishing falls back to the first language.
+        float[] quiet = new float[3 * 16000];
+        long silent = TinyAsr.nativeSessionNew(model, auto, lid, 0);
+        TinyAsr.nativeSessionPush(silent, quiet, quiet.length);
+        assert TinyAsr.nativeSessionLang(silent) == null : "decided without speech";
+        TinyAsr.nativeSessionFinish(silent);
+        assert "ar-EG".equals(TinyAsr.nativeSessionLang(silent));
+        TinyAsr.nativeSessionFree(silent);
+        // Speech: a 16 kHz mono PCM16 WAV; MUMLI_SPEECH_WAV can point at a longer one.
+        String speechPath = System.getenv().getOrDefault("MUMLI_SPEECH_WAV", new File(root, "tests/fixtures/arabic.wav").toString());
+        ByteBuffer wav = ByteBuffer.wrap(Files.readAllBytes(new File(speechPath).toPath())).order(ByteOrder.LITTLE_ENDIAN);
+        wav.position(12);
+        while (wav.getInt() != 0x61746164) { int size = wav.getInt(); wav.position(wav.position() + size + (size & 1)); } // to "data"
+        float[] speech = new float[wav.getInt() / 2];
+        for (int i = 0; i < speech.length; i++) speech[i] = wav.getShort() / 32768f;
+        // Live recognition is not bit-repeatable run to run (a few words in 100 move), so allow 5%.
+        String fixedLive = live(model, "ar-EG", 0, speech), autoLive = live(model, auto, lid, speech);
+        int words = fixedLive.split(" ").length, moved = differ(fixedLive, autoLive);
+        assert words >= 5 && moved <= Math.max(1, words / 20) : moved + " of " + words + " words differ:\n" + fixedLive + "\n" + autoLive;
+        // Under 2 s: the language is settled at finish, and the held audio's words join finish's.
+        float[] start = Arrays.copyOf(speech, 30000);
+        String fixedStart = live(model, "ar-EG", 0, start), autoStart = live(model, auto, lid, start);
+        assert !fixedStart.isEmpty() && differ(fixedStart, autoStart) <= 1 : fixedStart + "\n" + autoStart;
+        String fixedFile = file(model, "ar-EG", 0, speech), autoFile = file(model, auto, lid, speech);
+        assert !fixedFile.isEmpty() && fixedFile.equals(autoFile) : "Auto file differs:\n" + fixedFile + "\n" + autoFile;
+        System.out.printf("Auto matched the named language on %.0f s of speech (live: %d of %d words moved; file: same)%n",
+                speech.length / 16000.0, moved, words);
+        TinyAsr.nativeFree(model);
+        TinyAsr.nativeLidFree(lid);
+    }
+
+    private static String live(long model, String langs, long lid, float[] speech) {
+        long s = TinyAsr.nativeSessionNew(model, langs, lid, 0);
+        StringBuilder events = new StringBuilder();
+        float[] chunk = new float[1600];
+        for (int at = 0; at < speech.length; at += chunk.length) {
+            int n = Math.min(chunk.length, speech.length - at);
+            System.arraycopy(speech, at, chunk, 0, n);
+            String json = TinyAsr.nativeSessionPush(s, chunk, n);
+            if (json != null) events.append(json);
+        }
+        events.append(TinyAsr.nativeSessionFinish(s));
+        assert "ar-EG".equals(TinyAsr.nativeSessionLang(s));
+        TinyAsr.nativeSessionFree(s);
+        return commits(events.toString());
+    }
+
+    private static String file(long model, String langs, long lid, float[] speech) {
+        long f = TinyAsr.nativeFileNew(model, langs, lid, 0);
+        StringBuilder text = new StringBuilder();
+        float[] second = new float[16000];
+        for (int at = 0; at < speech.length; at += second.length) {
+            int n = Math.min(second.length, speech.length - at);
+            System.arraycopy(speech, at, second, 0, n);
+            TinyAsr.nativeFilePush(f, second, n);
+            for (String piece; (piece = TinyAsr.nativeFileNext(f)) != null; ) text.append(piece);
+        }
+        TinyAsr.nativeFileFinish(f);
+        for (String piece; (piece = TinyAsr.nativeFileNext(f)) != null; ) text.append(piece);
+        assert "ar-EG".equals(TinyAsr.nativeFileLang(f));
+        TinyAsr.nativeFileFree(f);
+        return text.toString();
+    }
+
+    /** The committed words' text, in order (enough to compare two runs). */
+    private static String commits(String events) {
+        StringBuilder out = new StringBuilder();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{\"type\":\"commit\",\"words\":\\[(.*?)\\]\\}").matcher(events);
+        while (m.find()) {
+            java.util.regex.Matcher w = java.util.regex.Pattern.compile("\"text\":\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(m.group(1));
+            while (w.find()) out.append(w.group(1)).append(' ');
+        }
+        return out.toString().trim();
+    }
+
+    /** Word edit distance. */
+    private static int differ(String a, String b) {
+        String[] x = a.split(" "), y = b.split(" ");
+        int[][] d = new int[x.length + 1][y.length + 1];
+        for (int i = 0; i <= x.length; i++) for (int j = 0; j <= y.length; j++)
+            d[i][j] = i == 0 ? j : j == 0 ? i : Math.min(Math.min(d[i - 1][j], d[i][j - 1]) + 1, d[i - 1][j - 1] + (x[i - 1].equals(y[j - 1]) ? 0 : 1));
+        return d[x.length][y.length];
     }
 }

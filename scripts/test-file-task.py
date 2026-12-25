@@ -49,7 +49,7 @@ SOURCES = {
         }
     }""",
     "dev/tinyasr/app/Engine.java": """package dev.tinyasr.app; class Engine {
-        static final Engine instance=new Engine(); static Engine get(){return instance;}
+        static final Engine instance=new Engine(); static Engine get(){return instance;} long lid(android.content.Context c){return 0;}
         final java.util.concurrent.ExecutorService owner=java.util.concurrent.Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r);t.setDaemon(true);return t;});
         interface Job {void run(Engine engine)throws Exception;} interface Callback {void done(String error);}
         void submit(String path,Transcriber.Cancellation cancel,Job work,Callback callback) {
@@ -66,7 +66,7 @@ SOURCES = {
             final java.util.concurrent.CountDownLatch entered=new java.util.concurrent.CountDownLatch(1), advance=new java.util.concurrent.CountDownLatch(1), finish=new java.util.concurrent.CountDownLatch(1);
         }
         static volatile Gates gates; static int calls; static String output="new transcript";
-        static Result transcribe(long models,java.io.File audio,String lang,Cancellation cancel,Progress progress)throws Exception {
+        static Result transcribe(long models,long lid,java.io.File audio,String lang,Cancellation cancel,Progress progress)throws Exception {
             Gates held=gates;String text=output;calls++;cancel.check();progress.update(true,17);progress.update(false,41);held.entered.countDown();
             if(!held.advance.await(10,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("advance timed out");
             progress.update(false,63);

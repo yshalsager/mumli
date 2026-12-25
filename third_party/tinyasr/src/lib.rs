@@ -4,18 +4,18 @@
 //!
 //! - [`Session`]: live audio. A streaming pass (Zipformer2 transducer) gives text as you speak; the open
 //!   sentence is re-decoded with full context at pauses; Silero VAD tells speech from silence, and the model's
-//!   end-of-turn head whether the speaker has finished, which ends the sentence and makes its words final. Language:
-//!   one of the languages the host allows (see [`Session::new`]).
+//!   end-of-turn head whether the speaker has finished, which ends the sentence and makes its words final.
 //! - [`Transcription`]: a finished recording. Only the full-context pass, over sentence-sized pieces cut at pauses;
 //!   words come out piece by piece as they are decoded (an iterator).
 //!
-//! Spoken language identification is here too: [`lid`] (tinylid; C API in include/tinylid.h), which can hear only the
-//! speech Silero VAD finds in the audio ([`lid::Model::speech`]).
+//! Both recognize in exactly one language, given when they are created. They never choose among several: spoken
+//! language identification does that, once, before recognition: [`lid`] (tinylid; C API in include/tinylid.h), see
+//! [`lid::Model::detect`].
 //!
 //! Every model is a file the caller hands over as bytes ([`Files`]): the recognizer (.tzf, int4, with its end-of-turn
 //! head; uncompressed - the host unzips a .tzf.gz) and Silero VAD straight from its ONNX file. Languages are codes the
-//! model file names (`"en"`, `"uz_cyrillic"`, ...; [`Models::langs`]), with their writing rules: the library knows none
-//! of its own. Which ones to recognize in is the host's choice (it may run a language ID such as tinylid first). The host calls in from whatever thread it
+//! model file names (`"en"`, `"uz-Cyrl"`, ...; [`Models::langs`]), with their writing rules: the library knows none
+//! of its own. The host calls in from whatever thread it
 //! likes; the work runs on that thread, or on as many as the host allows ([`Models::set_threads`], or its own
 //! parallel-for: [`Models::set_parallel_for`]), with the same results.
 //!
@@ -23,8 +23,14 @@
 //! # let read = |p: &str| std::fs::read(p).unwrap();
 //! let (asr, vad) = (read("model.tzf"), read("silero_vad.onnx"));
 //! let models = tinyasr::Models::load(tinyasr::Files { asr: &asr, vad: &vad }).unwrap();
-//! let mut s = tinyasr::Session::new(&models, &["en"], Default::default());
 //! let mic: Vec<f32> = vec![0.0; 16000];
+//!
+//! // the language: known (`let lang = "en";`), or picked by tinylid among the ones this model has
+//! let mut lid = tinyasr::lid::Model::from_bytes(&read("tinylid.bin")).unwrap();
+//! lid.set_vad(&vad).unwrap();
+//! let lang = lid.detect(&mic, &models.langs()).map_or("en".to_string(), |(lang, _p)| lang);
+//!
+//! let mut s = tinyasr::Session::new(&models, &lang, Default::default()).unwrap();
 //! for e in s.push(&mic).into_iter().chain(s.finish()) {
 //!     if let tinyasr::Event::Commit(words) = e { println!("{words:?}") }
 //! }
@@ -72,11 +78,12 @@ pub const SAMPLE_RATE: u32 = 16_000;
 /// Beam width of the full-context pass unless the host sets one ([`Options::beam`], [`Transcription::new`]); 1 is greedy.
 pub const DEFAULT_BEAM: usize = 4;
 
-/// Version of the library (its API and the model files it reads: 9 adds Zapformer `arch=1` + 2-layer causal gated
+/// Version of the library (its API and the model files it reads: 10 recognizes in exactly one language,
+/// given to [`Session::new`] / [`Transcription::new`]; 9 added Zapformer `arch=1` + 2-layer causal gated
 /// Conv1d `dec_conv2_k` decoder support on top of v8's optional `tinypar` TPAR4 paragraph / line-break formatting,
 /// plus TZF7/6/5/4/3/2/1 and Silero VAD v5/v6); C: `tinyasr_version()`.
 pub fn version() -> u32 {
-    9
+    10
 }
 
 /// Validate one imported model independently of its companion file.
@@ -85,14 +92,29 @@ pub fn validate_model(bytes: &[u8], vad: bool) -> Result<(), &'static str> {
     else { model::Model::from_bytes(bytes).map(|_| ()) }
 }
 
-/// The languages a recognition may use, as the host allows them (codes, any case: BCP 47 tags are case-insensitive;
-/// places among the model's): one fixes it;
-/// with several the recognizer picks (every full-context pass runs in each of them and keeps the transcript it is most
-/// sure of: that many times the cost of those passes). Only the model's own count; none of them (or empty): all of
-/// the model's.
-fn allowed(m: &Models, langs: &[&str]) -> Vec<usize> {
-    let l: Vec<usize> = (0..m.asr.langs.len()).filter(|&k| langs.iter().any(|c| c.eq_ignore_ascii_case(&m.asr.langs[k].code))).collect();
-    if l.is_empty() { (0..m.asr.langs.len()).collect() } else { l }
+/// The place of the one language to recognize in among a model's `codes`. `lang` is one of the codes (any case, `_` or
+/// `-`), or a plain language whose variants the model has ("uz": the first of "uz-Latn", "uz-Cyrl"; what tinylid says
+/// for them). Anything else is an error that says what to do: no language (even if the model has a single one), or a
+/// list of them.
+fn one_lang(codes: &[&str], lang: &str) -> Result<usize, String> {
+    let lang = lang.trim();
+    let same = |a: &str, b: &str| a.len() == b.len() && a.bytes().zip(b.bytes()).all(|(a, b)| a.eq_ignore_ascii_case(&b) || (matches!(a, b'-' | b'_') && matches!(b, b'-' | b'_')));
+    let what = if lang.is_empty() {
+        "no language given: "
+    } else if lang.contains([',', ';', ' ', '|', '+']) {
+        "several languages given: "
+    } else if let Some(k) = codes.iter().position(|c| same(c, lang)) {
+        return Ok(k);
+    } else if let Some(k) = codes.iter().position(|c| c.split(['-', '_']).next().is_some_and(|b| same(b, lang))) {
+        return Ok(k);
+    } else {
+        "this model does not have the language given: "
+    };
+    let mut e = String::from(what);
+    e.push_str("tinyasr recognizes in exactly one, of this model's: ");
+    e.push_str(&codes.join(", "));
+    e.push_str(". To choose among several, run tinylid first (tinylid_detect; Rust: lid::Model::detect) and pass its answer");
+    Err(e)
 }
 
 /// A recognized word: its text (with punctuation) and times (s from the start of the audio). `join`: written without a
@@ -115,8 +137,6 @@ pub enum Event {
     /// The words not final yet, replacing the previous `Partial`: `open` from the full-context re-decode, `tail` from
     /// the streaming pass after it (newest, least sure).
     Partial { open: Vec<Word>, tail: Vec<Word> },
-    /// With several languages: the recognizer switched to this one (its code; words from now on are in it).
-    Language(String),
     /// Diagnostics: the end-of-turn head at a pause (time s, P(the speaker has finished)).
     Eou { at: f32, p: f32 },
 }
@@ -211,9 +231,15 @@ impl Models {
         r
     }
 
-    /// The languages of the recognizer: the codes its file names, in its order.
+    /// The languages of the recognizer: the codes its file names, in its order. A recognition takes one of them; to
+    /// find out which, hand them to tinylid ([`lid::Model::detect`]).
     pub fn langs(&self) -> Vec<&str> {
         self.asr.langs.iter().map(|l| l.code.as_str()).collect()
+    }
+
+    /// See [`one_lang`].
+    fn one_lang(&self, lang: &str) -> Result<usize, String> {
+        one_lang(&self.langs(), lang)
     }
 
     /// The code of the model's `k`-th language.
@@ -226,27 +252,6 @@ impl Models {
         (self.asr.chunk * 20) as u32
     }
 
-    /// The full-context pass in the one of `langs` the model is most sure of (mean token log-probability): (tokens,
-    /// that language; None if it wrote nothing). `serial_dec`: as `model::Model::full`.
-    fn full(&self, x: &[f32], langs: &[usize], beam: usize, serial_dec: bool, ctx: &[Option<context::ContextGraph>]) -> (Vec<crate::model::Token>, Option<usize>) {
-        if let [l] = langs {
-            let cg = ctx.get(*l).and_then(|c| c.as_ref());
-            return (self.asr.full(x, *l, beam, serial_dec, cg), Some(*l));
-        }
-        let mut best: Option<(f32, Vec<crate::model::Token>, usize)> = None;
-        for &l in langs {
-            let cg = ctx.get(l).and_then(|c| c.as_ref());
-            let t = self.asr.full(x, l, beam, serial_dec, cg);
-            let sc = if t.is_empty() { -1e9 } else { t.iter().map(|k| k.logp).sum::<f32>() / t.len() as f32 };
-            if best.as_ref().is_none_or(|b| sc > b.0) {
-                best = Some((sc, t, l));
-            }
-        }
-        let (_, t, l) = best.unwrap();
-        let l = if t.is_empty() { None } else { Some(l) };
-        (t, l)
-    }
-
     /// P(the speaker has finished) at the end of `turn` (the audio since the last sentence end, with the pause); None
     /// without the head or for a turn too short to decode.
     fn eou(&self, turn: &[f32], lang: usize) -> Option<f32> {
@@ -256,9 +261,6 @@ impl Models {
 
 /// Session settings.
 pub struct Options {
-    /// With several languages: the one to assume until the first pick (its code, e.g. the last session's, or the
-    /// UI's); empty or not allowed: the first allowed.
-    pub start_lang: String,
     /// A monotonic clock (s). Re-decodes are spaced by how long they took, to keep them under ~1/3 of real time on a
     /// slow device; without a clock their time is estimated as `decode_rtf` x the audio.
     pub clock: Option<Box<dyn Fn() -> f64>>,
@@ -273,6 +275,40 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Options {
-        Options { start_lang: String::new(), clock: None, decode_rtf: 0.1, beam: DEFAULT_BEAM, low_cpu: false }
+        Options { clock: None, decode_rtf: 0.1, beam: DEFAULT_BEAM, low_cpu: false }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::one_lang;
+
+    #[test]
+    fn exactly_one_language() {
+        let uz = ["en", "uz-Latn", "uz-Latin-Russian", "uz-Cyrl"];
+        // the model's own codes, each variant by itself
+        for (k, c) in uz.iter().enumerate() {
+            assert_eq!(one_lang(&uz, c), Ok(k));
+        }
+        assert_eq!(one_lang(&uz, " UZ_cyrl "), Ok(3));
+        assert_eq!(one_lang(&["bg", "sr", "sr_latn"], "sr"), Ok(1));
+        assert_eq!(one_lang(&["bg", "sr", "sr_latn"], "sr-Latn"), Ok(2));
+        // tinylid's plain code: the first variant
+        assert_eq!(one_lang(&uz, "uz"), Ok(1));
+        assert_eq!(one_lang(&["nl", "no-Bokmål", "no-Nynorsk"], "no"), Ok(1));
+        // also when the model has only one
+        assert_eq!(one_lang(&["fa"], "fa"), Ok(0));
+        assert!(one_lang(&["fa"], "").is_err());
+        assert!(one_lang(&["fa"], "en").is_err());
+        assert!(one_lang(&["fa"], "fa,en").is_err());
+    }
+
+    #[test]
+    fn several_or_none_point_to_tinylid() {
+        let m = ["en", "ru", "uk"];
+        for (lang, why) in [("", "no language"), (" ", "no language"), ("en,ru", "several"), ("en ru", "several"), ("en,", "several"), ("de", "does not have"), ("e", "does not have")] {
+            let e = one_lang(&m, lang).unwrap_err();
+            assert!(e.contains(why) && e.contains("en, ru, uk") && e.contains("tinylid_detect"), "{lang:?}: {e}");
+        }
     }
 }

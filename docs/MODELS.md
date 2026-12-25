@@ -18,7 +18,7 @@ Sizes, hashes, architecture, and exactly what each file is.
 | Chunk | 320 ms (16 encoder frames x 20 ms); streaming text is always greedy |
 | Full-context | beam search, default width 4; used by the silence-aware re-decode and by whole-file mode |
 | Threading | the bigger steps split over N threads, **bit-identical for any N** |
-| Pinned revision | `b96f6cd1c8d98f86b74098f58cad70a89b64b7c6` |
+| Pinned revision | `39021c5372df3d311c9968583c60331e03ab097b` |
 | C ABI | `include/tinyasr.h`, enabled with `--features c-api` |
 | Android artifacts | `aarch64-linux-android` static lib → `app/src/main/cpp/prebuilt/arm64-v8a/libtinyasr.a` (27 MB) |
 
@@ -49,7 +49,7 @@ characters).
 
 ## The model packs
 
-Packs come from upstream's [`models/`](https://github.com/dkaraush/tinyasr/tree/b96f6cd1c8d98f86b74098f58cad70a89b64b7c6/models)
+Packs come from upstream's [`models/`](https://github.com/dkaraush/tinyasr/tree/39021c5372df3d311c9968583c60331e03ab097b/models)
 folder at the pinned revision (GPL-3.0-or-later, gzip-compressed there; sizes
 below are **uncompressed**). `scripts/build-engine.sh` unpacks the ones the
 `full` flavor bundles; the rest can be imported in the app. The engine reads

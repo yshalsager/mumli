@@ -79,7 +79,7 @@ public final class FileTask extends AndroidViewModel {
             if (kept) WavRecorder.recover(audio);
             String languages = ModelCatalog.recognizeLangs(wanted, engine.langs());
             prefs.setChoice(pack, wanted);
-            Transcriber.Result value = Transcriber.transcribe(engine.models(), audio, languages, token, (decoding, progress) -> {
+            Transcriber.Result value = Transcriber.transcribe(engine.models(), engine.lid(app), audio, languages, token, (decoding, progress) -> {
                 int phase = decoding ? 0 : 1;
                 if (sent[0] == phase && sent[1] == progress) return;
                 sent[0] = phase; sent[1] = progress;

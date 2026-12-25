@@ -43,10 +43,17 @@ public final class TinyAsr {
     public static native void nativeLidFree(long model);
     public static native String[] nativeLidLanguages(long model);
     public static native float[] nativeLidPredict(long model, float[] pcm, int n, String allowed);
+    /** Lets detection hear only speech, using silero_vad.onnx; call right after loading. */
+    public static native boolean nativeLidSetVad(long model, String vadPath);
 
     // --- streaming ---
 
-    public static native long nativeSessionNew(long models, String langs, String startLang, int beam);
+    /**
+     * langs: one code, or several ("en,ru,uk") to let the detector lid (0: none, the first is used) pick one from
+     * the first seconds of speech; until then pushes return no events. Throws IllegalStateException with the
+     * engine's reason when it rejects the language.
+     */
+    public static native long nativeSessionNew(long models, String langs, long lid, int beam);
 
     /** Events as a UTF-8 JSON array. */
     public static native String nativeSessionPush(long session, float[] pcm, int n);
@@ -59,7 +66,8 @@ public final class TinyAsr {
 
     // --- recorded file: push audio in chunks, drain nativeFileNext, then finish and drain again ---
 
-    public static native long nativeFileNew(long models, String langs, int beam);
+    /** langs, lid and errors as for nativeSessionNew; with several, the first minute decides the language. */
+    public static native long nativeFileNew(long models, String langs, long lid, int beam);
 
     /** Adds the first n samples of pcm (16 kHz mono); the engine keeps only a bounded window. */
     public static native void nativeFilePush(long file, float[] pcm, int n);

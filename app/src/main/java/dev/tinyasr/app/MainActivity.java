@@ -43,7 +43,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     private static final int REQ_SAVE = 1004;
     private static final int REQ_MIC_SETUP = 1006;
 
-    /** "Auto": let the engine pick among the pack's languages. */
+    /** "Auto": the detector picks one of the pack's languages from the first seconds of speech. */
     private static final String AUTO_CODE = "auto";
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -560,8 +560,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         Engine.get().submit(pack.getAbsolutePath(), h -> {
             if (generation != previewGeneration) return;
             TinyAsr.nativePinFast();
-            long session = TinyAsr.nativeSessionNew(h.models(), ModelCatalog.recognizeLangs(wanted, h.langs()),
-                    AUTO_CODE.equals(wanted) ? null : wanted, 0);
+            long session = TinyAsr.nativeSessionNew(h.models(), ModelCatalog.recognizeLangs(wanted, h.langs()), h.lid(this), 0);
             if (session == 0) throw new IllegalStateException(getString(R.string.err_session));
             Engine.get().retainLive();
             previewWatch = NativeWatch.begin("Live captions " + pack.getName());
@@ -699,8 +698,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
             final String langs = ModelCatalog.recognizeLangs(wanted, h.langs());
             prefs.setChoice(pack, wanted);
             TinyAsr.nativePinFast();
-            liveSession = TinyAsr.nativeSessionNew(h.models(), langs,
-                    AUTO_CODE.equals(wanted) ? null : wanted, 0);
+            liveSession = TinyAsr.nativeSessionNew(h.models(), langs, h.lid(this), 0);
             if (liveSession == 0) {
                 throw new IllegalStateException(getString(R.string.err_session));
             }

@@ -160,6 +160,6 @@ dimensions. Android stand-ins do not replace an actual WM Keyboard test.
 
 ## Source and redistribution
 
-- tinyasr (including the tinylid detector): `b96f6cd1c8d98f86b74098f58cad70a89b64b7c6`, with local
+- tinyasr (including the tinylid detector): `39021c5372df3d311c9968583c60331e03ab097b`, with local
   validation rejecting zero-width/empty detector dimensions.
 - Detector model: the file shipped by the pinned tinyasr revision.
