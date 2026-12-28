@@ -4,7 +4,7 @@ Mumli is an experimental, pre-production app; no migration from earlier TinyASR 
 
 ## Mumli Voice Input
 
-1. Import English/Arabic ASR packs and Silero VAD if using `small`.
+1. Import the desired ASR packs and Silero VAD if using `small`.
 2. Tap **Enable voice keyboard / microphone**, grant microphone permission, and enable **Mumli Voice Input** in Android's input-method settings.
 3. Open an ordinary text field and choose Mumli Voice Input in the keyboard switcher. Some OEM pickers expose auxiliary voice inputs only while a keyboard is visible.
 4. Select **English**, **العربية**, or **Auto**, then tap **Start**. **Stop** finishes and inserts final text; **Cancel** discards only the pending utterance.
@@ -19,6 +19,8 @@ Editing keys are disabled while preparing, listening, finishing or awaiting reco
 The IME explicitly uses Mumli's recognition service; changing Android's default provider is not required. Auto works on API 23+ through the provider's string-based switch options; API 34+ also supports framework language-detection callbacks. This is not a full typing keyboard and cannot replace Gboard/Samsung's proprietary microphone provider. Actual Delete-key handling, custom-editor actions, microphone attribution, Arabic/emoji editing and TalkBack still require device testing.
 
 ## Language selection
+
+The voice keyboard lists languages from installed model metadata. Auto prefers the device language when available.
 
 - A single-language request follows the keyboard's language, not filename order
   or the language selected inside the tinyasr activity.

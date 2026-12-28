@@ -154,9 +154,7 @@
     <string name="voice_models">Import the selected ASR pack and Silero VAD in Setup.</string>
     <string name="voice_no_speech">No speech recognized. Tap Start to retry.</string>
     <string name="voice_error">Recognition failed (%1$d). Check Setup or try again.</string>
-    <string-array name="voice_languages">
-        <item>English</item><item>العربية</item><item>Auto</item>
-    </string-array>
+    <string name="voice_language_auto">Auto</string>
     <string name="export_picker_pending">Finish or cancel the current Save dialog first.</string>
     <string name="pending_exports">Pending text exports</string>
     <string name="no_pending_exports">No unfinished text exports.</string>

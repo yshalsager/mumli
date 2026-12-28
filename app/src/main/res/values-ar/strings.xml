@@ -153,9 +153,7 @@
     <string name="voice_models">استورد حزمة التعرّف المحددة وSilero VAD من الإعداد.</string>
     <string name="voice_no_speech">لم يُتعرَّف على كلام. اضغط «ابدأ» للمحاولة مجددًا.</string>
     <string name="voice_error">فشل التعرّف (%1$d). تحقق من الإعداد أو حاول مجددًا.</string>
-    <string-array name="voice_languages">
-        <item>English</item><item>العربية</item><item>تلقائي</item>
-    </string-array>
+    <string name="voice_language_auto">تلقائي</string>
     <string name="export_picker_pending">أنهِ نافذة الحفظ الحالية أو ألغِها أولًا.</string>
     <string name="pending_exports">عمليات تصدير النص المعلّقة</string>
     <string name="no_pending_exports">لا توجد عمليات تصدير نص غير مكتملة.</string>

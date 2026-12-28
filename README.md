@@ -45,7 +45,7 @@ English and Arabic UI are available through Android 13+ **Settings → System �
 | 🎙️ **Record** | Capture a note as a small Ogg Opus file (about 7–14 MB per hour, by **Recording quality**), then transcribe it the same way. |
 | ⚡ **Live captions** | Engines' streaming mode: committed words stay, the not-yet-final tail is shown in the accent colour and replaced as it firms up. |
 | 📤 **Share to Mumli** | *Share* or *Open with* an `audio/*` file from any app and it transcribes immediately. |
-| 🎤 **Voice-only keyboard** | Enable Mumli Voice Input, select English/Arabic/Auto and tap Start. Stop inserts final text; Cancel discards it. Backspace, Space and field-aware Enter handle small edits; Keyboard finishes pending dictation before switching. No automatic listening. See [setup](docs/KEYBOARD_DICTATION.md). |
+| 🎤 **Voice-only keyboard** | Enable Mumli Voice Input, select an installed language or Auto and tap Start. Stop inserts final text; Cancel discards it. Backspace, Space and field-aware Enter handle small edits; Keyboard finishes pending dictation before switching. No automatic listening. See [setup](docs/KEYBOARD_DICTATION.md). |
 | 🗣️ **Phone speech engine** | Compatible keyboards/apps use their requested language; optional utterance-level language detection follows the caller's language-switch request. See [keyboard dictation](docs/KEYBOARD_DICTATION.md). |
 | 🔒 **Private by construction** | No `INTERNET` permission; recognition stays on-device. Copying, sharing, exporting or inserting into another app is explicit. |
 | 💾 **Portable results** | Copy, save a `.txt`, or share through the system sheet. |

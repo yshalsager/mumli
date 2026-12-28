@@ -138,6 +138,26 @@ public final class ModelCatalog {
         throw new IllegalStateException("selected language is no longer in this model; select it again");
     }
 
+    static List<String> installedLanguages(List<Pack> packs) {
+        Map<String, String> codes = new java.util.TreeMap<>();
+        for (Pack pack : packs) {
+            for (String code : pack.languages) {
+                String key = normalize(code);
+                if (!codes.containsKey(key)) codes.put(key, code);
+            }
+        }
+        return new ArrayList<>(codes.values());
+    }
+
+    static String autoLanguage(List<Pack> packs, String preferred) {
+        for (String tag : new String[]{preferred, "en", "ar"}) {
+            Match match = select(packs, tag);
+            if (match != null) return match.language;
+        }
+        List<String> codes = installedLanguages(packs);
+        return codes.isEmpty() ? null : codes.get(0);
+    }
+
     /** Exact tag across all packs wins before a base-language fallback. */
     public static Match select(List<Pack> packs, String requested) {
         if (requested == null || requested.length() > 64) return null;
