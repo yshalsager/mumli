@@ -20,13 +20,18 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.TextView;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 
 /** Voice-only IME frontend. The existing recognition service owns audio, ASR and LID. */
 @android.annotation.SuppressLint("InlinedApi") // Only constant extra keys/values are used below API 34.
 public class VoiceInputService extends InputMethodService {
     private final Handler main = new Handler(Looper.getMainLooper());
     private Dropdown language;
+    private List<String> languageTags = Collections.singletonList("auto");
+    private long languageEpoch;
+    private boolean languagesLoading;
     private Button start, cancel, copy, backspace, space, enter, more, setup;
     private TextView status, preview;
     private boolean repeated;
@@ -70,7 +75,7 @@ public class VoiceInputService extends InputMethodService {
                     (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) != android.content.res.Configuration.UI_MODE_NIGHT_YES);
         }
         androidx.core.view.ViewCompat.setAccessibilityPaneTitle(view, getString(R.string.voice_ime_name));
-        language = new Dropdown(view.findViewById(R.id.imeLanguageLayout), view.findViewById(R.id.imeLanguage), position -> {});
+        language = new Dropdown(view.findViewById(R.id.imeLanguageLayout), view.findViewById(R.id.imeLanguage), this::saveLanguageChoice);
         start = view.findViewById(R.id.imeStart);
         cancel = view.findViewById(R.id.imeCancel);
         copy = view.findViewById(R.id.imeCopy);
@@ -100,8 +105,10 @@ public class VoiceInputService extends InputMethodService {
             public void onTextChanged(CharSequence s, int a, int b, int c) { }
             public void afterTextChanged(android.text.Editable s) { preview.post(() -> preview.bringPointIntoView(preview.length())); }
         });
-        language.setItems(Arrays.asList(getResources().getStringArray(R.array.voice_languages)));
-        language.setSelection(Math.max(0, Math.min(2, getSharedPreferences("tinyasr", MODE_PRIVATE).getInt("ime_language", 0))));
+        languageTags = Collections.singletonList("auto");
+        languagesLoading = true;
+        language.setItems(Collections.singletonList(getString(R.string.voice_language_auto)));
+        language.setSelection(0);
         start.setOnClickListener(v -> { if (active == null) begin(); else if (listening) finishListening(); });
         cancel.setOnClickListener(v -> { abort(); render(getString(R.string.voice_cancelled)); });
         View keyboard = view.findViewById(R.id.imeKeyboard);
@@ -139,13 +146,14 @@ public class VoiceInputService extends InputMethodService {
 
     @Override public void onStartInputView(EditorInfo editor, boolean restarting) {
         super.onStartInputView(editor, restarting);
+        refreshVoiceLanguages();
         render(getString(sensitive ? R.string.voice_sensitive : R.string.voice_idle));
     }
 
     @Override public void onFinishInputView(boolean finishingInput) { abort(); super.onFinishInputView(finishingInput); }
     @Override public void onFinishInput() { abort(); editorEpoch++; super.onFinishInput(); }
     @Override public void onWindowHidden() { main.removeCallbacks(repeatDelete); abort(); super.onWindowHidden(); }
-    @Override public void onDestroy() { abort(); super.onDestroy(); }
+    @Override public void onDestroy() { languageEpoch++; abort(); super.onDestroy(); }
     @Override public void onUpdateSelection(int oldStart, int oldEnd, int newStart, int newEnd, int candidatesStart, int candidatesEnd) {
         super.onUpdateSelection(oldStart, oldEnd, newStart, newEnd, candidatesStart, candidatesEnd);
         if (active != null && (oldStart != newStart || oldEnd != newEnd)) {
@@ -157,24 +165,73 @@ public class VoiceInputService extends InputMethodService {
         return active == request && isInputViewShown() && !sensitive && request.accepts(getCurrentInputConnection(), editorEpoch);
     }
 
+    private void saveLanguageChoice(int position) {
+        if (position >= 0 && position < languageTags.size()) {
+            getSharedPreferences("tinyasr", MODE_PRIVATE).edit()
+                    .putString("ime_language_tag", languageTags.get(position)).apply();
+        }
+    }
+
+    private void refreshVoiceLanguages() {
+        if (language == null) return;
+        Dropdown target = language;
+        long epoch = ++languageEpoch;
+        languagesLoading = true;
+        NativeWatch.io.execute(() -> {
+            List<String> tags = new ArrayList<>();
+            tags.add("auto");
+            try {
+                tags.addAll(ModelCatalog.installedLanguages(ModelStore.catalog(this)));
+            } catch (RuntimeException ignored) { }
+            main.post(() -> {
+                if (epoch != languageEpoch || language != target) return;
+                languagesLoading = false;
+                List<String> labels = new ArrayList<>();
+                labels.add(getString(R.string.voice_language_auto));
+                for (String tag : tags.subList(1, tags.size())) {
+                    Locale locale = Locale.forLanguageTag(tag.replace('_', '-'));
+                    String name = locale.getDisplayName(locale);
+                    labels.add(name.isEmpty() ? tag : name + " (" + tag + ")");
+                }
+                android.content.SharedPreferences prefs = getSharedPreferences("tinyasr", MODE_PRIVATE);
+                int legacy = prefs.getInt("ime_language", 0);
+                String wanted = prefs.getString("ime_language_tag",
+                        legacy == 1 ? "ar" : legacy == 2 ? "auto" : "en");
+                languageTags = tags;
+                language.setItems(labels);
+                language.setSelection(Math.max(0, tags.indexOf(wanted)));
+                needsSetup = tags.size() == 1;
+                render(getString(sensitive ? R.string.voice_sensitive
+                        : needsSetup ? R.string.voice_models : R.string.voice_idle));
+            });
+        });
+    }
+
     private void begin() {
+        if (languagesLoading) return;
         if (sensitive || !isInputViewShown() || getCurrentInputConnection() == null) return;
         if (pendingText()) { render(getString(R.string.voice_pending_text)); return; }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             needsSetup = true; render(getString(R.string.voice_permission)); return;
         }
-        int choice = language.selectedPosition();
-        getSharedPreferences("tinyasr", MODE_PRIVATE).edit().putInt("ime_language", choice).apply();
+        int position = language.selectedPosition();
+        if (position < 0 || position >= languageTags.size()) return;
+        String choice = languageTags.get(position);
+        saveLanguageChoice(position);
         preview.setText(""); needsSetup = false;
         Binding request = new Binding(getCurrentInputConnection(), editorEpoch);
         active = request;
         render(getString(R.string.voice_preparing));
-        if (choice != 2) { listen(request, choice == 1 ? "ar" : "en", false); return; }
+        if (!"auto".equals(choice)) { listen(request, choice, false); return; }
         NativeWatch.io.execute(() -> {
             try {
             java.util.List<ModelCatalog.Pack> packs = ModelStore.catalog(this);
-            String tag = ModelCatalog.select(packs, "en") == null && ModelCatalog.select(packs, "ar") != null ? "ar" : "en";
-            main.post(() -> { if (current(request)) listen(request, tag, true); });
+            String tag = ModelCatalog.autoLanguage(packs, Locale.getDefault().toLanguageTag());
+            main.post(() -> {
+                if (!current(request)) return;
+                if (tag == null) recognitionError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE);
+                else listen(request, tag, true);
+            });
             } catch (RuntimeException error) {
                 main.post(() -> { if (current(request)) recognitionError(SpeechRecognizer.ERROR_CLIENT); });
             }
@@ -236,8 +293,6 @@ public class VoiceInputService extends InputMethodService {
                     .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
             if (auto) {
                 intent.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_BALANCED);
-                intent.putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES,
-                        new ArrayList<>(Arrays.asList("en", "ar")));
             }
             recognizer.startListening(intent);
         } catch (RuntimeException error) { recognitionError(SpeechRecognizer.ERROR_CLIENT); }
@@ -359,10 +414,10 @@ public class VoiceInputService extends InputMethodService {
         if (!android.text.TextUtils.equals(status.getText(), message)) status.setText(message);
         start.setText(active == null ? R.string.voice_start : R.string.voice_stop);
         start.setContentDescription(getString(active == null ? R.string.voice_start_description : R.string.voice_stop_description));
-        start.setEnabled(!sensitive && (active == null || listening));
+        start.setEnabled(!sensitive && !languagesLoading && (active == null || listening));
         boolean recoverable = !sensitive && pendingText();
         cancel.setEnabled(active != null || recoverable);
-        language.setEnabled(active == null);
+        language.setEnabled(active == null && !languagesLoading);
         copy.setVisibility(recoverable ? View.VISIBLE : View.GONE);
         copy.setEnabled(recoverable);
         more.setEnabled(active == null);
